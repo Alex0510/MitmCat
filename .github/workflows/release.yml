@@ -19,7 +19,7 @@ jobs:
     name: Build & Package IPA / TIPA
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Resolve build metadata
         id: meta
@@ -44,9 +44,10 @@ jobs:
           fi
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: MitmCatGo/go.mod
+          cache: false
 
       - name: Install XcodeGen
         env:
@@ -60,7 +61,7 @@ jobs:
         run: bash Scripts/build_ipa.sh
 
       - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.meta.outputs.artifact_name }}
           path: |
@@ -73,7 +74,7 @@ jobs:
 
       - name: Publish GitHub Release
         if: steps.meta.outputs.publish_release == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: MitmCat ${{ steps.meta.outputs.tag }}
