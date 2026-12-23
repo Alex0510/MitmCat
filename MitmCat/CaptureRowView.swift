@@ -2,6 +2,8 @@ import SwiftUI
 
 struct CaptureRowView: View {
     let capture: Capture
+    var isFavorite: Bool = false
+    var showDate: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -15,6 +17,12 @@ struct CaptureRowView: View {
                     .truncationMode(.middle)
 
                 Spacer(minLength: 6)
+
+                if isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                }
 
                 StatusBadge(status: capture.status, hasError: capture.hasError)
             }
@@ -33,7 +41,7 @@ struct CaptureRowView: View {
                     metaDot
                 }
 
-                Text(capture.shortTime)
+                Text(showDate ? capture.compactDateTime : capture.shortTime)
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
 

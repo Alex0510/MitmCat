@@ -10,9 +10,14 @@ struct CaptureDetailView: View {
     }
 
     let capture: Capture
+    @ObservedObject var store: CaptureStore
 
     @State private var selectedTab: Tab = .response
     @StateObject private var toast = ToastController()
+
+    private var isFavorite: Bool {
+        store.isFavorite(capture)
+    }
 
     var body: some View {
         ScrollView {
@@ -44,11 +49,29 @@ struct CaptureDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button {
+                    let added = store.toggleFavorite(capture)
+                    toast.message = added ? "Added to Favorites" : "Removed from Favorites"
+                    scheduleFavoriteToastDismiss()
+                } label: {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(isFavorite ? Color.orange : Color.primary)
+                }
+                .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+
                 ShareLink(item: capture.detailText) {
                     Image(systemName: "square.and.arrow.up")
                 }
 
                 Menu {
+                    Button(isFavorite ? "Remove from Favorites" : "Add to Favorites") {
+                        let added = store.toggleFavorite(capture)
+                        toast.message = added ? "Added to Favorites" : "Removed from Favorites"
+                        scheduleFavoriteToastDismiss()
+                    }
+
+                    Divider()
+
                     Button("Copy URL") {
                         toast.copy(capture.fullURL, label: "Copied URL")
                     }
@@ -82,6 +105,16 @@ struct CaptureDetailView: View {
         .copyToast(message: $toast.message)
     }
 
+    private func scheduleFavoriteToastDismiss() {
+        let current = toast.message
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            if toast.message == current {
+                toast.message = nil
+            }
+        }
+    }
+
     // MARK: - Summary Card
 
     private var summaryCard: some View {
@@ -96,7 +129,7 @@ struct CaptureDetailView: View {
 
                 Spacer()
 
-                Text(capture.shortTime)
+                Text(capture.compactDateTime)
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
@@ -183,6 +216,12 @@ struct CaptureDetailView: View {
 
             DetailCard(title: "Actions") {
                 VStack(spacing: 0) {
+                    actionRow(isFavorite ? "Remove from Favorites" : "Add to Favorites") {
+                        let added = store.toggleFavorite(capture)
+                        toast.message = added ? "Added to Favorites" : "Removed from Favorites"
+                        scheduleFavoriteToastDismiss()
+                    }
+                    Divider().padding(.leading, 14)
                     actionRow("Copy URL") {
                         toast.copy(capture.fullURL, label: "Copied URL")
                     }

@@ -4,8 +4,6 @@ import SwiftUI
 struct MainView: View {
     @StateObject private var store = CaptureStore()
     @StateObject private var toast = ToastController()
-    @State private var showingLogs = false
-    @State private var showingClearConfirmation = false
 
     private var vpnBinding: Binding<Bool> {
         Binding(
@@ -28,41 +26,17 @@ struct MainView: View {
                     await store.refreshCaptures()
                 }
                 .navigationDestination(for: Capture.self) { capture in
-                    CaptureDetailView(capture: capture)
+                    CaptureDetailView(capture: capture, store: store)
                 }
                 .toolbar {
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        if store.isEffectivelyConnected {
-                            Button(store.isPaused ? "Resume" : "Pause") {
-                                store.togglePause()
-                            }
-                        }
-
-                        Button("Logs") {
-                            showingLogs = true
-                        }
-
-                        Button(role: .destructive) {
-                            showingClearConfirmation = true
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        NavigationLink {
+                            HistoryView(store: store)
                         } label: {
-                            Image(systemName: "trash")
+                            Image(systemName: "clock.arrow.circlepath")
                         }
-                        .disabled(store.captures.isEmpty)
-                        .accessibilityLabel("Clear captures")
+                        .accessibilityLabel("History and Favorites")
                     }
-                }
-                .confirmationDialog(
-                    "Clear all captured requests?",
-                    isPresented: $showingClearConfirmation,
-                    titleVisibility: .visible
-                ) {
-                    Button("Clear \(store.captures.count) Requests", role: .destructive) {
-                        Task { await store.clearCaptures() }
-                    }
-                    Button("Cancel", role: .cancel) {}
-                }
-                .sheet(isPresented: $showingLogs) {
-                    ProxyLogView(store: store)
                 }
                 .copyToast(message: $toast.message)
         }
@@ -110,9 +84,31 @@ struct MainView: View {
                 } else {
                     ForEach(store.filteredCaptures) { capture in
                         NavigationLink(value: capture) {
-                            CaptureRowView(capture: capture)
+                            CaptureRowView(
+                                capture: capture,
+                                isFavorite: store.isFavorite(capture)
+                            )
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button {
+                                let added = store.toggleFavorite(capture)
+                                showQuickToast(added ? "Added to Favorites" : "Removed from Favorites")
+                            } label: {
+                                Label(
+                                    store.isFavorite(capture) ? "Unfavorite" : "Favorite",
+                                    systemImage: store.isFavorite(capture) ? "star.slash" : "star.fill"
+                                )
+                            }
+                            .tint(.orange)
                         }
                         .contextMenu {
+                            Button(store.isFavorite(capture) ? "Remove from Favorites" : "Add to Favorites") {
+                                let added = store.toggleFavorite(capture)
+                                showQuickToast(added ? "Added to Favorites" : "Removed from Favorites")
+                            }
+
+                            Divider()
+
                             Button("Copy URL") {
                                 toast.copy(capture.fullURL, label: "Copied URL")
                             }
@@ -150,6 +146,16 @@ struct MainView: View {
         }
     }
 
+    private func showQuickToast(_ text: String) {
+        toast.message = text
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            if toast.message == text {
+                toast.message = nil
+            }
+        }
+    }
+
     // MARK: - Proxy Toggle Row
 
     private var proxyToggleRow: some View {
@@ -166,7 +172,7 @@ struct MainView: View {
                     }
                     Text(proxySubtitle)
                         .font(.footnote)
-                        .foregroundStyle(store.isPaused && store.isEffectivelyConnected ? Color.orange : Color.secondary)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -176,7 +182,7 @@ struct MainView: View {
 
     private var proxySubtitle: String {
         if store.isEffectivelyConnected {
-            return store.isPaused ? "127.0.0.1:11451 · Paused" : "127.0.0.1:11451"
+            return "127.0.0.1:11451"
         }
         switch store.tunnel.status {
         case .connecting, .reasserting:

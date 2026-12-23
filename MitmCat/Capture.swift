@@ -25,6 +25,10 @@ struct Capture: Codable, Identifiable, Hashable {
         "\(scheme)://\(host)\(path)"
     }
 
+    var fingerprint: String {
+        "\(id)|\(time)|\(method)|\(scheme)|\(host)|\(path)|\(status)|\(reqSize)|\(respSize)"
+    }
+
     var isHTTPS: Bool {
         scheme.lowercased() == "https"
     }
@@ -44,6 +48,11 @@ struct Capture: Codable, Identifiable, Hashable {
     var shortTime: String {
         guard let date = parsedDate else { return time }
         return Self.shortTimeFormatter.string(from: date)
+    }
+
+    var compactDateTime: String {
+        guard let date = parsedDate else { return time }
+        return Self.compactDateTimeFormatter.string(from: date)
     }
 
     var detailedTime: String {
@@ -261,6 +270,12 @@ struct Capture: Codable, Identifiable, Hashable {
     private static let shortTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+
+    private static let compactDateTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm:ss"
         return formatter
     }()
 

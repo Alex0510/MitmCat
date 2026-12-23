@@ -36,17 +36,26 @@ final class CaptureStore: ObservableObject {
     let tunnel = TunnelManager()
 
     @Published private(set) var captures: [Capture] = []
+    @Published private(set) var sessions: [CaptureSession] = []
+    @Published private(set) var favorites: [FavoriteCapture] = []
+    @Published private(set) var activeSessionID: UUID?
+
     @Published var searchText: String = ""
     @Published var selectedFilter: CaptureFilter = .all
-    @Published var isPaused: Bool = false
     @Published private(set) var isStartingVPN: Bool = false
     @Published private(set) var proxyLog: String = ""
     @Published private(set) var isLoadingLog: Bool = false
 
     private var refreshTimer: Timer?
     private var cancellables: Set<AnyCancellable> = []
+    private var shouldStartFreshSession: Bool = false
+    private var favoriteIDs: Set<String> = []
 
     init() {
+        sessions = HistoryPersistence.loadSessions()
+        favorites = HistoryPersistence.loadFavorites()
+        favoriteIDs = Set(favorites.map(\.id))
+
         tunnel.objectWillChange
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
@@ -57,10 +66,8 @@ final class CaptureStore: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] status in
                 guard let self else { return }
-                if status == .connected {
-                    Task { @MainActor in
-                        await self.refreshCaptures()
-                    }
+                Task { @MainActor in
+                    await self.handleStatusChange(status)
                 }
             }
             .store(in: &cancellables)
@@ -104,26 +111,18 @@ final class CaptureStore: ObservableObject {
         searchText = ""
     }
 
-    func togglePause() {
-        isPaused.toggle()
-        Haptics.selection()
-        if !isPaused {
-            Task { await refreshCaptures() }
-        }
-    }
-
-    func toggleVPN() {
-        setVPNEnabled(!(isEffectivelyConnected || tunnel.isConnectedOrConnecting))
-    }
+    // MARK: - VPN Control
 
     func setVPNEnabled(_ enabled: Bool) {
         let currentlyActive = isEffectivelyConnected || tunnel.isConnectedOrConnecting
         guard enabled != currentlyActive else { return }
         Haptics.impact(.medium)
         if !enabled {
+            shouldStartFreshSession = false
             tunnel.disconnect()
             return
         }
+        shouldStartFreshSession = true
         isStartingVPN = true
         Task { @MainActor in
             await tunnel.connect()
@@ -131,22 +130,166 @@ final class CaptureStore: ObservableObject {
         }
     }
 
+    private func handleStatusChange(_ status: NEVPNStatus) async {
+        switch status {
+        case .connected:
+            if shouldStartFreshSession {
+                shouldStartFreshSession = false
+                _ = await tunnel.sendMessage("__clear_captures__")
+                captures = []
+                beginSession(startedAt: Date(), initialCaptures: [])
+            }
+            await refreshCaptures()
+        case .disconnected, .invalid:
+            finalizeActiveSession()
+        default:
+            break
+        }
+    }
+
+    // MARK: - Captures & Sessions
+
     func refreshCaptures() async {
         guard tunnel.status == .connected else { return }
         guard let data = await tunnel.sendMessage("__captures__") else { return }
         guard let decoded = try? JSONDecoder().decode([Capture].self, from: data) else {
             return
         }
-        if decoded.count != captures.count || decoded.first?.id != captures.first?.id {
+        let changed = decoded.count != captures.count
+            || decoded.first?.id != captures.first?.id
+            || decoded.last?.id != captures.last?.id
+        if changed {
             captures = decoded
+            syncCapturesToActiveSession(decoded)
         }
     }
 
-    func clearCaptures() async {
-        Haptics.impact(.light)
-        _ = await tunnel.sendMessage("__clear_captures__")
-        captures = []
+    private func beginSession(startedAt: Date, initialCaptures: [Capture]) {
+        finalizeActiveSession()
+        let session = CaptureSession(
+            id: UUID(),
+            startedAt: startedAt,
+            endedAt: nil,
+            captures: initialCaptures
+        )
+        activeSessionID = session.id
+        sessions.insert(session, at: 0)
+        HistoryPersistence.saveSessions(sessions)
     }
+
+    private func syncCapturesToActiveSession(_ decoded: [Capture]) {
+        if let activeID = activeSessionID,
+           let idx = sessions.firstIndex(where: { $0.id == activeID }) {
+            sessions[idx].captures = decoded
+            HistoryPersistence.saveSessions(sessions)
+        } else if !decoded.isEmpty {
+            let inferredStart = decoded.last?.parsedDate ?? Date()
+            beginSession(startedAt: inferredStart, initialCaptures: decoded)
+        }
+    }
+
+    private func finalizeActiveSession() {
+        guard let activeID = activeSessionID else { return }
+        activeSessionID = nil
+        if let idx = sessions.firstIndex(where: { $0.id == activeID }) {
+            if sessions[idx].captures.isEmpty {
+                sessions.remove(at: idx)
+            } else {
+                sessions[idx].endedAt = Date()
+            }
+            HistoryPersistence.saveSessions(sessions)
+        }
+    }
+
+    func deleteSession(_ session: CaptureSession) async {
+        Haptics.impact(.light)
+        let isDeletingActive = (session.id == activeSessionID)
+        sessions.removeAll { $0.id == session.id }
+        if isDeletingActive {
+            activeSessionID = nil
+            captures = []
+            if tunnel.status == .connected {
+                _ = await tunnel.sendMessage("__clear_captures__")
+            }
+        }
+        HistoryPersistence.saveSessions(sessions)
+    }
+
+    func deleteSessions(at offsets: IndexSet) {
+        let targets = offsets.compactMap { index -> CaptureSession? in
+            guard sessions.indices.contains(index) else { return nil }
+            return sessions[index]
+        }
+        Task {
+            for target in targets {
+                await deleteSession(target)
+            }
+        }
+    }
+
+    func clearAllSessions() async {
+        Haptics.impact(.light)
+        sessions = []
+        activeSessionID = nil
+        captures = []
+        if tunnel.status == .connected {
+            _ = await tunnel.sendMessage("__clear_captures__")
+        }
+        HistoryPersistence.saveSessions(sessions)
+    }
+
+    // MARK: - Favorites
+
+    func isFavorite(_ capture: Capture) -> Bool {
+        favoriteIDs.contains(capture.fingerprint)
+    }
+
+    @discardableResult
+    func toggleFavorite(_ capture: Capture) -> Bool {
+        let key = capture.fingerprint
+        Haptics.selection()
+        if favoriteIDs.contains(key) {
+            favoriteIDs.remove(key)
+            favorites.removeAll { $0.id == key }
+            HistoryPersistence.saveFavorites(favorites)
+            return false
+        } else {
+            favoriteIDs.insert(key)
+            let entry = FavoriteCapture(capture: capture, savedAt: Date())
+            favorites.insert(entry, at: 0)
+            HistoryPersistence.saveFavorites(favorites)
+            return true
+        }
+    }
+
+    func removeFavorite(_ favorite: FavoriteCapture) {
+        Haptics.impact(.light)
+        favoriteIDs.remove(favorite.id)
+        favorites.removeAll { $0.id == favorite.id }
+        HistoryPersistence.saveFavorites(favorites)
+    }
+
+    func removeFavorites(at offsets: IndexSet) {
+        Haptics.impact(.light)
+        let removedIDs = offsets.compactMap { index -> String? in
+            guard favorites.indices.contains(index) else { return nil }
+            return favorites[index].id
+        }
+        for id in removedIDs {
+            favoriteIDs.remove(id)
+        }
+        favorites.remove(atOffsets: offsets)
+        HistoryPersistence.saveFavorites(favorites)
+    }
+
+    func clearAllFavorites() {
+        Haptics.impact(.light)
+        favoriteIDs.removeAll()
+        favorites = []
+        HistoryPersistence.saveFavorites(favorites)
+    }
+
+    // MARK: - Proxy Logs
 
     func fetchProxyLog() async {
         guard tunnel.status == .connected else {
@@ -171,8 +314,7 @@ final class CaptureStore: ObservableObject {
         refreshTimer?.invalidate()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, !self.isPaused else { return }
-                await self.refreshCaptures()
+                await self?.refreshCaptures()
             }
         }
     }
