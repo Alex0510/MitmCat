@@ -49,6 +49,7 @@ final class CaptureStore: ObservableObject {
     private var refreshTimer: Timer?
     private var cancellables: Set<AnyCancellable> = []
     private var shouldStartFreshSession: Bool = false
+    private var isRefreshingCaptures: Bool = false
     private var favoriteIDs: Set<String> = []
 
     init() {
@@ -150,18 +151,25 @@ final class CaptureStore: ObservableObject {
     // MARK: - Captures & Sessions
 
     func refreshCaptures() async {
-        guard tunnel.status == .connected else { return }
-        guard let data = await tunnel.sendMessage("__captures__") else { return }
-        guard let decoded = try? JSONDecoder().decode([Capture].self, from: data) else {
+        guard tunnel.status == .connected, !isRefreshingCaptures else { return }
+        isRefreshingCaptures = true
+        defer { isRefreshingCaptures = false }
+
+        let lastID = captures.first?.id ?? 0
+        guard let data = await tunnel.sendMessage("__captures_since__:\(lastID)") else { return }
+        guard let decoded = try? JSONDecoder().decode([Capture].self, from: data), !decoded.isEmpty else {
             return
         }
-        let changed = decoded.count != captures.count
-            || decoded.first?.id != captures.first?.id
-            || decoded.last?.id != captures.last?.id
-        if changed {
-            captures = decoded
-            syncCapturesToActiveSession(decoded)
+        let existingIDs = Set(captures.map(\.id))
+        let fresh = decoded.filter { !existingIDs.contains($0.id) }
+        guard !fresh.isEmpty else { return }
+
+        var merged = fresh + captures
+        if merged.count > 500 {
+            merged.removeSubrange(500...)
         }
+        captures = merged
+        syncCapturesToActiveSession(merged)
     }
 
     private func beginSession(startedAt: Date, initialCaptures: [Capture]) {

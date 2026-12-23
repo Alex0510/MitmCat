@@ -49,6 +49,10 @@ jobs:
           go-version-file: MitmCatGo/go.mod
           cache: false
 
+      - name: Run Go proxy tests
+        working-directory: MitmCatGo
+        run: go test -v ./...
+
       - name: Install XcodeGen
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"

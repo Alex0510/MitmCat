@@ -45,18 +45,37 @@ func (s *captureStore) add(c Capture) {
 	if c.Time == "" {
 		c.Time = time.Now().UTC().Format(time.RFC3339Nano)
 	}
+	if c.ReqHeaders == nil {
+		c.ReqHeaders = map[string][]string{}
+	}
+	if c.RespHeaders == nil {
+		c.RespHeaders = map[string][]string{}
+	}
 	s.items = append(s.items, c)
 	if len(s.items) > s.max {
-		s.items = s.items[len(s.items)-s.max:]
+		// Copy into a fresh slice so evicted captures are eligible for GC.
+		trimmed := make([]Capture, s.max)
+		copy(trimmed, s.items[len(s.items)-s.max:])
+		s.items = trimmed
 	}
 }
 
 func (s *captureStore) snapshot() []Capture {
+	return s.snapshotSince(0)
+}
+
+func (s *captureStore) snapshotSince(afterID int64) []Capture {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]Capture, len(s.items))
-	for i := range s.items {
-		out[i] = s.items[len(s.items)-1-i]
+	if len(s.items) == 0 || s.next <= afterID {
+		return []Capture{}
+	}
+	out := make([]Capture, 0, len(s.items))
+	for i := len(s.items) - 1; i >= 0; i-- {
+		if s.items[i].ID <= afterID {
+			break
+		}
+		out = append(out, s.items[i])
 	}
 	return out
 }
@@ -67,24 +86,36 @@ func (s *captureStore) clear() {
 	s.mu.Unlock()
 }
 
-var captures = newCaptureStore(500)
+var captures = newCaptureStore(200)
 
 func capturesJSON() string {
-	data, err := json.Marshal(captures.snapshot())
+	return capturesSinceJSON(0)
+}
+
+func capturesSinceJSON(afterID int64) string {
+	items := captures.snapshotSince(afterID)
+	if len(items) == 0 {
+		return "[]"
+	}
+	data, err := json.Marshal(items)
 	if err != nil {
 		return "[]"
 	}
 	return string(data)
 }
 
-func makePreview(data []byte) string {
+const maxPreviewBytes = 16 * 1024
+
+func makePreview(data []byte, totalLen int64) string {
 	if len(data) == 0 {
 		return ""
 	}
-	const maxPreview = 32 * 1024
-	fullLen := len(data)
-	if len(data) > maxPreview {
-		data = data[:maxPreview]
+	fullLen := int(totalLen)
+	if fullLen < len(data) {
+		fullLen = len(data)
+	}
+	if len(data) > maxPreviewBytes {
+		data = data[:maxPreviewBytes]
 	}
 	if strings.IndexByte(string(data), 0) >= 0 {
 		limit := len(data)

@@ -82,6 +82,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
         let command = String(decoding: messageData, as: UTF8.self)
+        if command.hasPrefix("__captures_since__:") {
+            let suffix = command.dropFirst("__captures_since__:".count)
+            let afterID = Int64(suffix) ?? 0
+            completionHandler?(takeCString(mitmcat_captures_since_json(afterID)))
+            return
+        }
         switch command {
         case "__captures__":
             completionHandler?(takeCString(mitmcat_captures_json()))

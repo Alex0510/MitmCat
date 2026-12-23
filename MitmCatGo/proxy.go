@@ -96,14 +96,25 @@ type chainEntry struct {
 	fetched time.Time
 }
 
+type chainCall struct {
+	done  chan struct{}
+	chain [][]byte
+	err   error
+}
+
 type chainCache struct {
-	mu      sync.Mutex
-	entries map[string]chainEntry
-	ttl     time.Duration
+	mu       sync.Mutex
+	entries  map[string]chainEntry
+	inflight map[string]*chainCall
+	ttl      time.Duration
 }
 
 func newChainCache() *chainCache {
-	return &chainCache{entries: make(map[string]chainEntry), ttl: 6 * time.Hour}
+	return &chainCache{
+		entries:  make(map[string]chainEntry),
+		inflight: make(map[string]*chainCall),
+		ttl:      6 * time.Hour,
+	}
 }
 
 func (c *chainCache) get(host, port string) ([][]byte, error) {
@@ -113,23 +124,53 @@ func (c *chainCache) get(host, port string) ([][]byte, error) {
 		c.mu.Unlock()
 		return e.chain, nil
 	}
+	if call, ok := c.inflight[key]; ok {
+		c.mu.Unlock()
+		<-call.done
+		return call.chain, call.err
+	}
+	call := &chainCall{done: make(chan struct{})}
+	c.inflight[key] = call
 	c.mu.Unlock()
 
 	chain, err := fetchChain(host, port)
-	if err != nil {
-		return nil, err
-	}
+
 	c.mu.Lock()
-	c.entries[key] = chainEntry{chain: chain, fetched: time.Now()}
+	call.chain = chain
+	call.err = err
+	if err == nil {
+		if len(c.entries) >= 256 {
+			// Evict oldest entry to bound memory in the Network Extension.
+			var oldestKey string
+			var oldestTime time.Time
+			for k, v := range c.entries {
+				if oldestKey == "" || v.fetched.Before(oldestTime) {
+					oldestKey = k
+					oldestTime = v.fetched
+				}
+			}
+			delete(c.entries, oldestKey)
+		}
+		c.entries[key] = chainEntry{chain: chain, fetched: time.Now()}
+	}
+	delete(c.inflight, key)
+	close(call.done)
 	c.mu.Unlock()
-	logf("fetched %d certificate(s) for %s:%s", len(chain), host, port)
-	return chain, nil
+
+	if err == nil {
+		logf("fetched %d certificate(s) for %s:%s", len(chain), host, port)
+	}
+	return chain, err
 }
 
 func fetchChain(host, port string) ([][]byte, error) {
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	dialer := &net.Dialer{Timeout: 8 * time.Second}
+	serverName := host
+	if net.ParseIP(host) != nil {
+		serverName = ""
+	}
 	cfg := &tls.Config{
-		ServerName:         host,
+		ServerName:         serverName,
 		InsecureSkipVerify: true,
 		NextProtos:         []string{"http/1.1"},
 		MinVersion:         tls.VersionTLS12,
@@ -204,13 +245,19 @@ func newProxy() (*proxy, error) {
 	if err != nil {
 		return nil, err
 	}
+	dialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
 	tr := &http.Transport{
 		Proxy:                 nil,
+		DialContext:           dialer.DialContext,
 		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          64,
-		MaxIdleConnsPerHost:   8,
-		IdleConnTimeout:       60 * time.Second,
+		MaxIdleConns:          24,
+		MaxIdleConnsPerHost:   4,
+		IdleConnTimeout:       30 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 	}
@@ -223,6 +270,7 @@ func newProxy() (*proxy, error) {
 	p.httpSrv = &http.Server{
 		Handler:           http.HandlerFunc(p.serveHTTP),
 		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	return p, nil
 }
@@ -271,6 +319,9 @@ func stopMitm() {
 	_ = inst.ln.Close()
 	_ = inst.proxy.chanL.Close()
 	_ = inst.proxy.httpSrv.Close()
+	if tr, ok := inst.proxy.client.Transport.(*http.Transport); ok {
+		tr.CloseIdleConnections()
+	}
 	<-inst.done
 }
 
@@ -551,6 +602,52 @@ func cloneHeader(h http.Header) map[string][]string {
 	return out
 }
 
+func bodyAllowedForStatus(status int, method string) bool {
+	if method == http.MethodHead {
+		return false
+	}
+	switch {
+	case status >= 100 && status <= 199:
+		return false
+	case status == http.StatusNoContent:
+		return false
+	case status == http.StatusNotModified:
+		return false
+	default:
+		return true
+	}
+}
+
+func copyWithFlush(w http.ResponseWriter, preview io.Writer, src io.Reader) (int64, error) {
+	flusher, canFlush := w.(http.Flusher)
+	buf := make([]byte, 16*1024)
+	var total int64
+	for {
+		nr, rerr := src.Read(buf)
+		if nr > 0 {
+			chunk := buf[:nr]
+			_, _ = preview.Write(chunk)
+			nw, werr := w.Write(chunk)
+			total += int64(nw)
+			if canFlush {
+				flusher.Flush()
+			}
+			if werr != nil {
+				return total, werr
+			}
+			if nw != nr {
+				return total, io.ErrShortWrite
+			}
+		}
+		if rerr != nil {
+			if errors.Is(rerr, io.EOF) {
+				return total, nil
+			}
+			return total, rerr
+		}
+	}
+}
+
 func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	host := normalizeHost(hostOnly(r.Host))
@@ -559,7 +656,11 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	scheme := r.URL.Scheme
 	if scheme == "" {
-		scheme = "https"
+		if r.TLS != nil {
+			scheme = "https"
+		} else {
+			scheme = "http"
+		}
 	}
 	if host == "" {
 		http.Error(w, "mitmcat: missing host", http.StatusBadGateway)
@@ -567,15 +668,31 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	reqHeaders := cloneHeader(r.Header)
-	var reqBody []byte
-	var err error
-	if r.Body != nil {
-		reqBody, err = io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, "mitmcat: read request body: "+err.Error(), http.StatusBadRequest)
-			return
+	reqPreview := &limitedBuffer{limit: maxPreviewBytes}
+
+	const maxBufferedReqBody = 1 << 20 // 1 MiB: safe to buffer for retries, stream larger/chunked bodies.
+	var outBody io.Reader
+	var outContentLength int64
+	if r.Body != nil && r.Body != http.NoBody && (r.ContentLength != 0 || len(r.TransferEncoding) > 0) {
+		defer r.Body.Close()
+		if r.ContentLength > 0 && r.ContentLength <= maxBufferedReqBody {
+			buf, readErr := io.ReadAll(io.LimitReader(r.Body, maxBufferedReqBody+1))
+			if readErr != nil {
+				logf("read request body %s %s%s: %v", r.Method, host, r.URL.RequestURI(), readErr)
+				http.Error(w, "mitmcat: read request body: "+readErr.Error(), http.StatusBadRequest)
+				return
+			}
+			_, _ = reqPreview.Write(buf)
+			outBody = bytes.NewReader(buf)
+			outContentLength = int64(len(buf))
+		} else {
+			outBody = io.TeeReader(r.Body, reqPreview)
+			if r.ContentLength >= 0 {
+				outContentLength = r.ContentLength
+			} else {
+				outContentLength = -1
+			}
 		}
-		_ = r.Body.Close()
 	}
 
 	outURL := *r.URL
@@ -584,20 +701,25 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	if outURL.Host == "" {
 		outURL.Host = host
 	}
-	outReq := r.Clone(r.Context())
-	outReq.URL = &outURL
-	outReq.RequestURI = ""
-	outReq.Host = r.Host
-	if outReq.Host == "" {
-		outReq.Host = host
+
+	outReq, err := http.NewRequestWithContext(r.Context(), r.Method, outURL.String(), outBody)
+	if err != nil {
+		logf("build request %s %s%s: %v", r.Method, host, r.URL.RequestURI(), err)
+		http.Error(w, "mitmcat: invalid request: "+err.Error(), http.StatusBadRequest)
+		return
 	}
-	outReq.Body = io.NopCloser(bytes.NewReader(reqBody))
-	outReq.ContentLength = int64(len(reqBody))
+	outReq.URL = &outURL
+	outReq.Host = outURL.Host
+	copyHeader(outReq.Header, r.Header)
 	removeHopHeaders(outReq.Header)
+	// Let net/http manage Content-Length and Expect cleanly to avoid stalls on POST.
+	outReq.Header.Del("Content-Length")
+	outReq.Header.Del("Expect")
+	outReq.ContentLength = outContentLength
 
 	resp, err := p.client.Transport.RoundTrip(outReq)
 	if err != nil {
-		logf("upstream %s %s%s: %v", r.Method, host, r.URL.Path, err)
+		logf("upstream %s %s%s: %v", r.Method, host, r.URL.RequestURI(), err)
 		captures.add(Capture{
 			Time:        time.Now().UTC().Format(time.RFC3339Nano),
 			Method:      r.Method,
@@ -606,10 +728,10 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			Path:        r.URL.RequestURI(),
 			Status:      502,
 			DurationMS:  time.Since(start).Milliseconds(),
-			ReqSize:     int64(len(reqBody)),
+			ReqSize:     reqPreview.total,
 			ReqHeaders:  reqHeaders,
 			RespHeaders: map[string][]string{},
-			ReqPreview:  makePreview(reqBody),
+			ReqPreview:  makePreview(reqPreview.buf, reqPreview.total),
 			Error:       err.Error(),
 		})
 		http.Error(w, "mitmcat: upstream error: "+err.Error(), http.StatusBadGateway)
@@ -620,13 +742,21 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	respHeaders := cloneHeader(resp.Header)
 	copyHeader(w.Header(), resp.Header)
 	removeHopHeaders(w.Header())
-	if resp.ContentLength >= 0 {
+	bodyAllowed := bodyAllowedForStatus(resp.StatusCode, r.Method)
+	if bodyAllowed && resp.ContentLength >= 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+	} else if !bodyAllowed {
+		w.Header().Del("Content-Length")
 	}
 	w.WriteHeader(resp.StatusCode)
 
-	preview := &limitedBuffer{limit: 32 * 1024}
-	n, copyErr := io.Copy(io.MultiWriter(w, preview), resp.Body)
+	respPreview := &limitedBuffer{limit: maxPreviewBytes}
+	var respBytes int64
+	var copyErr error
+	if bodyAllowed {
+		respBytes, copyErr = copyWithFlush(w, respPreview, resp.Body)
+	}
+
 	c := Capture{
 		Time:        time.Now().UTC().Format(time.RFC3339Nano),
 		Method:      r.Method,
@@ -635,16 +765,18 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		Path:        r.URL.RequestURI(),
 		Status:      resp.StatusCode,
 		DurationMS:  time.Since(start).Milliseconds(),
-		ReqSize:     int64(len(reqBody)),
-		RespSize:    n,
+		ReqSize:     reqPreview.total,
+		RespSize:    respBytes,
 		ReqHeaders:  reqHeaders,
 		RespHeaders: respHeaders,
-		ReqPreview:  makePreview(reqBody),
-		RespPreview: makePreview(preview.buf),
+		ReqPreview:  makePreview(reqPreview.buf, reqPreview.total),
+		RespPreview: makePreview(respPreview.buf, respPreview.total),
 	}
 	if copyErr != nil {
 		c.Error = copyErr.Error()
+		logf("body copy %s %s%s: %v", r.Method, host, r.URL.RequestURI(), copyErr)
 	}
 	captures.add(c)
-	logf("%s %s %s%s -> %d (%dms, %d bytes)", r.Method, scheme, host, r.URL.RequestURI(), resp.StatusCode, c.DurationMS, n)
+	logf("%s %s %s%s -> %d (%dms, req=%dB, resp=%dB)",
+		r.Method, scheme, host, r.URL.RequestURI(), resp.StatusCode, c.DurationMS, reqPreview.total, respBytes)
 }

@@ -6,16 +6,29 @@ package main
 import "C"
 
 import (
+	"runtime/debug"
 	"sync"
 	"unsafe"
 )
 
-var cAPIMu sync.Mutex
+var (
+	cAPIMu    sync.Mutex
+	memOnce   sync.Once
+)
+
+func configureExtensionMemory() {
+	memOnce.Do(func() {
+		// iOS Network Extensions have a strict ~50 MiB Jetsam limit.
+		debug.SetGCPercent(25)
+		debug.SetMemoryLimit(24 << 20)
+	})
+}
 
 //export mitmcat_start
 func mitmcat_start(port C.int, logPath *C.char) C.int {
 	cAPIMu.Lock()
 	defer cAPIMu.Unlock()
+	configureExtensionMemory()
 	if logPath != nil && *logPath != 0 {
 		setLogPath(C.GoString(logPath))
 	}
@@ -43,6 +56,11 @@ func mitmcat_captures_json() *C.char {
 	return C.CString(capturesJSON())
 }
 
+//export mitmcat_captures_since_json
+func mitmcat_captures_since_json(afterID C.longlong) *C.char {
+	return C.CString(capturesSinceJSON(int64(afterID)))
+}
+
 //export mitmcat_clear_captures
 func mitmcat_clear_captures() {
 	captures.clear()
@@ -50,7 +68,7 @@ func mitmcat_clear_captures() {
 
 //export mitmcat_log_tail
 func mitmcat_log_tail() *C.char {
-	return C.CString(readLogTail(128 * 1024))
+	return C.CString(readLogTail(64 * 1024))
 }
 
 //export mitmcat_clear_log
