@@ -10,14 +10,14 @@ A minimal iOS Network Extension app with an embedded Go HTTP/HTTPS MITM proxy.
 - The Go proxy forwards requests upstream, captures method/URL/status/headers
   and body previews, and exposes them to the app through the extension message
   channel.
-- HTTPS uses the CVE-2026-114015 malformed-leaf certificate trick (the same
+- HTTPS uses the [CVE-2026-114015](https://nvd.nist.gov/vuln/detail/cve-2026-114015) malformed-leaf certificate trick (the same
   idea as [mitmproxy PR #8731](https://github.com/mitmproxy/mitmproxy/pull/8731) / `--boringfail`),
   so **no CA certificate installation or trust setup is required** on vulnerable iOS versions.
 - No WireGuard and no external mitmproxy process are required.
 
 ## Applicable versions
 
-MitmCat requires **iOS 16.0+** to run. For certificate-free HTTPS interception via CVE-2026-114015, Apple lists the following as fixed releases; earlier versions are affected:
+MitmCat requires **iOS 16.0+** to run. For certificate-free HTTPS interception via [CVE-2026-114015](https://nvd.nist.gov/vuln/detail/cve-2026-114015), Apple lists the following as fixed releases; earlier versions are affected:
 
 - **iOS/iPadOS**: `18.7.13`, `27.3.1`
 - **iPadOS**: `17.7.12`, `26.7.5`
@@ -36,14 +36,14 @@ The vulnerable path appears to date to iOS 12 / macOS 10.14 Mojave (2018), when 
   bridge for API requests; instead, they ship their own bundled TLS stack
   (such as Tencent's embedded Cronet/BoringSSL). Because the bundled stack
   validates the certificate chain itself and is not affected by
-  CVE-2026-114015, it rejects the malformed leaf certificate and resets the
+  [CVE-2026-114015](https://nvd.nist.gov/vuln/detail/cve-2026-114015), it rejects the malformed leaf certificate and resets the
   connection. (Requests inside WeChat that still use `NSURLSession`, such as
   image downloads from `mmbiz.qpic.cn`, can still be decrypted.)
 - Apps using custom sockets, raw TCP/UDP, QUIC/HTTP3, SSL pinning, or bundled
-  non-system TLS stacks cannot be decrypted via CVE-2026-114015; hosts that
+  non-system TLS stacks cannot be decrypted via [CVE-2026-114015](https://nvd.nist.gov/vuln/detail/cve-2026-114015); hosts that
   reject MITM are automatically switched to passthrough tunnels so those apps
   remain online.
-- On iOS versions with the CVE-2026-114015 fix, the malformed-leaf TLS
+- On iOS versions with the [CVE-2026-114015](https://nvd.nist.gov/vuln/detail/cve-2026-114015) fix, the malformed-leaf TLS
   handshake fails.
 - Non-443 CONNECT requests and hosts whose upstream certificate chain cannot be
   fetched are passed through as plain TCP tunnels.
