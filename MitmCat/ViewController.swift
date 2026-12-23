@@ -34,8 +34,7 @@ final class ViewController: UIViewController {
         hintLabel.numberOfLines = 0
         hintLabel.text = """
         Intercepts HTTP/HTTPS from apps that use the system proxy and shows every \
-        request/response. HTTPS uses the CVE-2026-114015 malformed-leaf trick \
-        (no CA install), so it works on iOS versions before the fix.
+        request/response. HTTPS works without installing a CA on supported iOS versions.
         """
 
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
