@@ -1,6 +1,8 @@
-# MitmCat iOS capture app
+# MitmCat
 
 A minimal iOS Network Extension app with an embedded Go HTTP/HTTPS MITM proxy.
+
+**No CA certificate installation required** — intercepts and decrypts HTTPS traffic directly on supported iOS versions without installing or trusting any custom root CA certificate.
 
 - The Packet Tunnel extension creates a local loopback tunnel and configures
   `NEProxySettings` so HTTP/HTTPS connections use a proxy running inside the
@@ -9,17 +11,32 @@ A minimal iOS Network Extension app with an embedded Go HTTP/HTTPS MITM proxy.
   and body previews, and exposes them to the app through the extension message
   channel.
 - HTTPS uses the CVE-2026-114015 malformed-leaf certificate trick (the same
-  idea as mitmproxy PR #8731 / `--boringfail`), so it works without installing
-  a CA on vulnerable iOS versions.
+  idea as [mitmproxy PR #8731](https://github.com/mitmproxy/mitmproxy/pull/8731) / `--boringfail`),
+  so **no CA certificate installation or trust setup is required** on vulnerable iOS versions.
 - No WireGuard and no external mitmproxy process are required.
+
+## Applicable versions
+
+MitmCat requires **iOS 16.0+** to run. For certificate-free HTTPS interception via CVE-2026-114015, Apple lists the following as fixed releases; earlier versions are affected:
+
+- **iOS/iPadOS**: `18.7.13`, `27.3.1`
+- **iPadOS**: `17.7.12`, `26.7.5`
+- **macOS**: `14.8.10` (Sonoma), `15.8.5` (Sequoia), `26.7.5` (Tahoe), `27.3.1` (Golden Gate)
+- **watchOS**: `26.6.2`, `27.3.1`
+- **tvOS / visionOS / Safari / HomePod / HomeView**: `27.3.1`
+
+The vulnerable path appears to date to iOS 12 / macOS 10.14 Mojave (2018), when BoringSSL/Network.framework became the default TLS stack. Apple does not state a minimum affected version; this exposure date is an estimate from public analysis.
 
 ## Scope / limitations
 
-- This intercepts HTTP/HTTPS traffic that respects the system proxy. Apps using
-  custom sockets, raw TCP/UDP, or QUIC bypass the proxy and are not captured.
+- Intercepts HTTP/HTTPS traffic that respects the system proxy and uses Apple's
+  system TLS stack (`NSURLSession`, `WKWebView`, Safari, etc.).
+- Apps using custom sockets, raw TCP/UDP, QUIC/HTTP3, SSL pinning, or bundled
+  non-system TLS stacks (such as embedded Cronet/BoringSSL) cannot be decrypted
+  via CVE-2026-114015; hosts that reject MITM are automatically switched to
+  passthrough tunnels so those apps remain online.
 - On iOS versions with the CVE-2026-114015 fix, the malformed-leaf TLS
-  handshake fails. Install and trust the mitmproxy CA and switch the proxy to a
-  normal generated leaf if you need to support patched iOS versions.
+  handshake fails.
 - Non-443 CONNECT requests and hosts whose upstream certificate chain cannot be
   fetched are passed through as plain TCP tunnels.
 
@@ -36,15 +53,27 @@ Set your development team and a unique bundle identifier for both `MitmCat`
 and `PacketTunnel`. The extension bundle ID must be `<app-bundle-id>.tunnel`;
 if you change it, update `TunnelManager.providerBundleIdentifier` as well.
 
-Run the `MitmCat` scheme on your iPhone, allow the VPN configuration, tap
-**Start VPN**, then open Safari or an app and pull to refresh / wait for the
-capture list to update.
+To build arm64 TrollStore (`.tipa`), Sideload (`.ipa`), and raw unsigned (`.ipa`)
+packages locally:
+
+```bash
+bash Scripts/build_ipa.sh
+```
+
+Run `MitmCat` on your iPhone, allow the VPN configuration, toggle **Capture**
+on, then open Safari or an app to inspect HTTP/HTTPS requests.
 
 ## Files
 
 ```text
-MitmCat/        UIKit app: VPN control + capture list/detail UI
-PacketTunnel/     NEPacketTunnelProvider + bridging header
+MitmCat/        SwiftUI app: capture toggle, traffic inspector, history & favorites
+PacketTunnel/   NEPacketTunnelProvider + bridging header
 MitmCatGo/      Embedded Go MITM proxy (built as libmitmcat_go.a)
-Entitlements/     Network Extension entitlements
+Entitlements/   Network Extension & TrollStore entitlements
+Scripts/        Release IPA / TIPA build script
 ```
+
+## References
+
+- [huami1314/mloc](https://github.com/huami1314/mloc)
+- [mitmproxy/mitmproxy#8731](https://github.com/mitmproxy/mitmproxy/pull/8731)
