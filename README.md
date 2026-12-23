@@ -15,6 +15,14 @@ A minimal iOS Network Extension app with an embedded Go HTTP/HTTPS MITM proxy.
   so **no CA certificate installation or trust setup is required** on vulnerable iOS versions.
 - No WireGuard and no external mitmproxy process are required.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/main.png" width="260" alt="Capture List" />
+  <img src="docs/screenshots/detail.png" width="260" alt="Request & Response Inspector" />
+  <img src="docs/screenshots/history.png" width="260" alt="Session History & Favorites" />
+</p>
+
 ## Applicable versions
 
 MitmCat requires **iOS 16.0+** to run. For certificate-free HTTPS interception via [CVE-2026-114015](https://nvd.nist.gov/vuln/detail/cve-2026-114015), Apple lists the following as fixed releases; earlier versions are affected:
