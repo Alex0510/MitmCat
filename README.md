@@ -82,7 +82,7 @@ on, then open Safari or an app to inspect HTTP/HTTPS requests.
 ## Files
 
 ```text
-MitmCat/        SwiftUI app: capture toggle, traffic inspector, history & favorites
+MitmCat/        UIKit app: capture toggle, traffic inspector, history & favorites
 PacketTunnel/   NEPacketTunnelProvider + bridging header
 MitmCatGo/      Embedded Go MITM proxy (built as libmitmcat_go.a)
 Entitlements/   Network Extension & TrollStore entitlements
