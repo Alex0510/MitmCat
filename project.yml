@@ -26,6 +26,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sb.moe.mitmcat
         PRODUCT_NAME: MitmCat
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: MitmCat/Info.plist
         CODE_SIGN_ENTITLEMENTS: Entitlements/MitmCat.entitlements
         GENERATE_INFOPLIST_FILE: NO

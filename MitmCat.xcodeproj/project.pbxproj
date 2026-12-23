@@ -8,11 +8,17 @@
 
 /* Begin PBXBuildFile section */
 		193323AADFA83E1B90E549DD /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 928DCE2ACE468E2E30AA823B /* PacketTunnelProvider.swift */; };
+		220786DC527EEFB5832E7C4A /* ProxyLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D268F65F56F347F99531A9 /* ProxyLogView.swift */; };
 		27AD007B41D4E8D67BE6A16F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4027E4D50FC3E895ADF162E /* AppDelegate.swift */; };
 		311340BDA031BF100D74B6D6 /* PacketTunnel.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 09374EECD28964C44557BA97 /* PacketTunnel.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		37C54BD1334D69A2FF1AA3FD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C2F23EBE0D0BAC4608741479 /* Assets.xcassets */; };
+		52B3664F316B0A60ABC653B3 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1224F13E2CC112E97DAF9D6 /* MainView.swift */; };
 		61DB6252C3ADFB9AC522849F /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24D2752D73438B9344A1D08A /* Capture.swift */; };
-		A96DDBAF9B67FDB376369E7A /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E8B5195D03FED8DEFE8BC96 /* ViewController.swift */; };
+		6B7B651300E8316308D32226 /* CaptureStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C739A201C6C1D723A8EB7AA9 /* CaptureStore.swift */; };
+		9E32DA0243971958B0D567B1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42D9AA8C34278A306A1C9947 /* Theme.swift */; };
+		ABEE304EE48319B6CC98B74E /* CaptureRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A93B7761FF66346701C131 /* CaptureRowView.swift */; };
 		B20C5DBFEC20B1100AB7422D /* TunnelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FDE0B6B91E772249A78A374 /* TunnelManager.swift */; };
+		C2599363C15D00A5E88DD0EE /* CaptureDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB162645041AD863C906346A /* CaptureDetailView.swift */; };
 		E27B41656893C11312279AA8 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 57B432AEB907688D70F2350D /* NetworkExtension.framework */; };
 		F49C870F92E0F429ABAEAC90 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA5B734C35B9027875DAB93 /* SceneDelegate.swift */; };
 		FD8D21EE956F43A098260F15 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 57B432AEB907688D70F2350D /* NetworkExtension.framework */; };
@@ -44,8 +50,8 @@
 
 /* Begin PBXFileReference section */
 		09374EECD28964C44557BA97 /* PacketTunnel.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PacketTunnel.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		0E8B5195D03FED8DEFE8BC96 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
 		24D2752D73438B9344A1D08A /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
+		42D9AA8C34278A306A1C9947 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		4DA5B734C35B9027875DAB93 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		5633660B0B1829B748785333 /* MitmCat.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MitmCat.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		57B432AEB907688D70F2350D /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
@@ -53,9 +59,15 @@
 		6783331F4099288BF635107D /* PacketTunnel-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "PacketTunnel-Bridging-Header.h"; sourceTree = "<group>"; };
 		928DCE2ACE468E2E30AA823B /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
 		9F33D8934C5B8B42E6FD308E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		B1D268F65F56F347F99531A9 /* ProxyLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyLogView.swift; sourceTree = "<group>"; };
 		BB696CD60E8EB397D53C4C01 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		C2F23EBE0D0BAC4608741479 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C4027E4D50FC3E895ADF162E /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		C739A201C6C1D723A8EB7AA9 /* CaptureStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureStore.swift; sourceTree = "<group>"; };
+		EB162645041AD863C906346A /* CaptureDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureDetailView.swift; sourceTree = "<group>"; };
 		F11FDC4A55BEC36DF0FCC2A8 /* MitmCatGo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MitmCatGo.h; sourceTree = "<group>"; };
+		F1224F13E2CC112E97DAF9D6 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
+		F9A93B7761FF66346701C131 /* CaptureRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureRowView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -101,11 +113,17 @@
 			isa = PBXGroup;
 			children = (
 				C4027E4D50FC3E895ADF162E /* AppDelegate.swift */,
+				C2F23EBE0D0BAC4608741479 /* Assets.xcassets */,
 				24D2752D73438B9344A1D08A /* Capture.swift */,
+				EB162645041AD863C906346A /* CaptureDetailView.swift */,
+				F9A93B7761FF66346701C131 /* CaptureRowView.swift */,
+				C739A201C6C1D723A8EB7AA9 /* CaptureStore.swift */,
 				BB696CD60E8EB397D53C4C01 /* Info.plist */,
+				F1224F13E2CC112E97DAF9D6 /* MainView.swift */,
+				B1D268F65F56F347F99531A9 /* ProxyLogView.swift */,
 				4DA5B734C35B9027875DAB93 /* SceneDelegate.swift */,
+				42D9AA8C34278A306A1C9947 /* Theme.swift */,
 				5FDE0B6B91E772249A78A374 /* TunnelManager.swift */,
-				0E8B5195D03FED8DEFE8BC96 /* ViewController.swift */,
 			);
 			path = MitmCat;
 			sourceTree = "<group>";
@@ -137,6 +155,7 @@
 			buildConfigurationList = 8D594E1A0E36FC9916898DB1 /* Build configuration list for PBXNativeTarget "MitmCat" */;
 			buildPhases = (
 				FC78C3C20981D75A828798D5 /* Sources */,
+				91A3F3E079D5019FFD0612D8 /* Resources */,
 				8B61FE7A5F841E70A690A457 /* Frameworks */,
 				62778A145F6D9AE2997BF26F /* Embed Foundation Extensions */,
 			);
@@ -210,6 +229,17 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		91A3F3E079D5019FFD0612D8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				37C54BD1334D69A2FF1AA3FD /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXShellScriptBuildPhase section */
 		9C75C155C539EFB168384374 /* Build Go MITM proxy */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -247,9 +277,14 @@
 			files = (
 				27AD007B41D4E8D67BE6A16F /* AppDelegate.swift in Sources */,
 				61DB6252C3ADFB9AC522849F /* Capture.swift in Sources */,
+				C2599363C15D00A5E88DD0EE /* CaptureDetailView.swift in Sources */,
+				ABEE304EE48319B6CC98B74E /* CaptureRowView.swift in Sources */,
+				6B7B651300E8316308D32226 /* CaptureStore.swift in Sources */,
+				52B3664F316B0A60ABC653B3 /* MainView.swift in Sources */,
+				220786DC527EEFB5832E7C4A /* ProxyLogView.swift in Sources */,
 				F49C870F92E0F429ABAEAC90 /* SceneDelegate.swift in Sources */,
+				9E32DA0243971958B0D567B1 /* Theme.swift in Sources */,
 				B20C5DBFEC20B1100AB7422D /* TunnelManager.swift in Sources */,
-				A96DDBAF9B67FDB376369E7A /* ViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

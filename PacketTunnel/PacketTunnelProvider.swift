@@ -2,7 +2,7 @@ import NetworkExtension
 import os
 
 final class PacketTunnelProvider: NEPacketTunnelProvider {
-    private static let proxyPort: UInt16 = 19090
+    private static let proxyPort: UInt16 = 11451
     private static let ifaceIP = "10.7.1.1"
     private static let peerIP = "10.7.0.1"
     private static let subnetMask = "255.255.255.255"

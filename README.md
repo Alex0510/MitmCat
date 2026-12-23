@@ -4,7 +4,7 @@ A minimal iOS Network Extension app with an embedded Go HTTP/HTTPS MITM proxy.
 
 - The Packet Tunnel extension creates a local loopback tunnel and configures
   `NEProxySettings` so HTTP/HTTPS connections use a proxy running inside the
-  extension at `127.0.0.1:19090`.
+  extension at `127.0.0.1:11451`.
 - The Go proxy forwards requests upstream, captures method/URL/status/headers
   and body previews, and exposes them to the app through the extension message
   channel.

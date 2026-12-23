@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -10,9 +11,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
-        let root = ViewController()
-        let navigation = UINavigationController(rootViewController: root)
-        window.rootViewController = navigation
+        window.rootViewController = UIHostingController(rootView: MainView())
         window.makeKeyAndVisible()
         self.window = window
     }

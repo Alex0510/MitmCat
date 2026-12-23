@@ -1,18 +1,13 @@
+import Combine
 import Foundation
 import NetworkExtension
 
 @MainActor
-final class TunnelManager {
+final class TunnelManager: ObservableObject {
     static let providerBundleIdentifier = "sb.moe.mitmcat.tunnel"
 
-    var onChange: (() -> Void)?
-
-    private(set) var status: NEVPNStatus = .invalid {
-        didSet { onChange?() }
-    }
-    private(set) var lastError: String? {
-        didSet { onChange?() }
-    }
+    @Published private(set) var status: NEVPNStatus = .invalid
+    @Published private(set) var lastError: String?
 
     private var manager: NETunnelProviderManager?
     private var statusObserver: NSObjectProtocol?
@@ -51,16 +46,29 @@ final class TunnelManager {
         }
     }
 
+    var isTransitioning: Bool {
+        switch status {
+        case .connecting, .disconnecting, .reasserting:
+            return true
+        default:
+            return false
+        }
+    }
+
     var statusText: String {
         switch status {
-        case .connected: return "Connected"
-        case .connecting: return "Connecting..."
-        case .disconnecting: return "Disconnecting..."
-        case .reasserting: return "Reconnecting..."
+        case .connected: return "Capture Active"
+        case .connecting: return "Connecting…"
+        case .disconnecting: return "Disconnecting…"
+        case .reasserting: return "Reconnecting…"
         case .disconnected: return "Disconnected"
-        case .invalid: return "Not configured"
+        case .invalid: return "Ready to Capture"
         @unknown default: return "Unknown"
         }
+    }
+
+    func clearError() {
+        lastError = nil
     }
 
     func reload() async {
@@ -105,18 +113,21 @@ final class TunnelManager {
         manager?.connection.stopVPNTunnel()
     }
 
-    func sendMessage(_ message: String, completion: @escaping (Data?) -> Void) {
+    func sendMessage(_ message: String) async -> Data? {
         guard let session = manager?.connection as? NETunnelProviderSession else {
-            completion(nil)
-            return
+            return nil
         }
-        do {
-            try session.sendProviderMessage(Data(message.utf8)) { response in
-                completion(response)
+        return await withCheckedContinuation { continuation in
+            do {
+                try session.sendProviderMessage(Data(message.utf8)) { response in
+                    continuation.resume(returning: response)
+                }
+            } catch {
+                Task { @MainActor [weak self] in
+                    self?.lastError = error.localizedDescription
+                }
+                continuation.resume(returning: nil)
             }
-        } catch {
-            lastError = error.localizedDescription
-            completion(nil)
         }
     }
 
