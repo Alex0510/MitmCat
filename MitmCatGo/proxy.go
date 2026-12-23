@@ -13,12 +13,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/big"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -93,6 +95,7 @@ func derLength(n int) []byte {
 
 type chainEntry struct {
 	chain   [][]byte
+	err     error
 	fetched time.Time
 }
 
@@ -107,6 +110,7 @@ type chainCache struct {
 	entries  map[string]chainEntry
 	inflight map[string]*chainCall
 	ttl      time.Duration
+	negTTL   time.Duration
 }
 
 func newChainCache() *chainCache {
@@ -114,15 +118,22 @@ func newChainCache() *chainCache {
 		entries:  make(map[string]chainEntry),
 		inflight: make(map[string]*chainCall),
 		ttl:      6 * time.Hour,
+		negTTL:   30 * time.Second,
 	}
 }
 
 func (c *chainCache) get(host, port string) ([][]byte, error) {
 	key := normalizeHost(host) + ":" + port
 	c.mu.Lock()
-	if e, ok := c.entries[key]; ok && time.Since(e.fetched) < c.ttl {
-		c.mu.Unlock()
-		return e.chain, nil
+	if e, ok := c.entries[key]; ok {
+		maxAge := c.ttl
+		if e.err != nil {
+			maxAge = c.negTTL
+		}
+		if time.Since(e.fetched) < maxAge {
+			c.mu.Unlock()
+			return e.chain, e.err
+		}
 	}
 	if call, ok := c.inflight[key]; ok {
 		c.mu.Unlock()
@@ -138,21 +149,18 @@ func (c *chainCache) get(host, port string) ([][]byte, error) {
 	c.mu.Lock()
 	call.chain = chain
 	call.err = err
-	if err == nil {
-		if len(c.entries) >= 256 {
-			// Evict oldest entry to bound memory in the Network Extension.
-			var oldestKey string
-			var oldestTime time.Time
-			for k, v := range c.entries {
-				if oldestKey == "" || v.fetched.Before(oldestTime) {
-					oldestKey = k
-					oldestTime = v.fetched
-				}
+	if len(c.entries) >= 256 {
+		var oldestKey string
+		var oldestTime time.Time
+		for k, v := range c.entries {
+			if oldestKey == "" || v.fetched.Before(oldestTime) {
+				oldestKey = k
+				oldestTime = v.fetched
 			}
-			delete(c.entries, oldestKey)
 		}
-		c.entries[key] = chainEntry{chain: chain, fetched: time.Now()}
+		delete(c.entries, oldestKey)
 	}
+	c.entries[key] = chainEntry{chain: chain, err: err, fetched: time.Now()}
 	delete(c.inflight, key)
 	close(call.done)
 	c.mu.Unlock()
@@ -238,6 +246,96 @@ type proxy struct {
 	client   *http.Client
 	httpSrv  *http.Server
 	chanL    *chanListener
+
+	bypassMu   sync.Mutex
+	bypass     map[string]time.Time
+	mitmWorked map[string]bool
+}
+
+type logWriter struct{}
+
+func (logWriter) Write(p []byte) (int, error) {
+	msg := strings.TrimSpace(string(p))
+	if msg != "" {
+		logf("http.Server: %s", msg)
+	}
+	return len(p), nil
+}
+
+type mitmTrackConn struct {
+	net.Conn
+	proxy       *proxy
+	host        string
+	port        string
+	handshakeAt time.Time
+	seenFirst   bool
+}
+
+func (c *mitmTrackConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if !c.seenFirst {
+		c.seenFirst = true
+		if n > 0 {
+			c.proxy.markMITMWorked(c.host, c.port)
+		} else if err != nil && errors.Is(err, syscall.ECONNRESET) && time.Since(c.handshakeAt) < 2*time.Second {
+			if c.proxy.markBypassIfNeverWorked(c.host, c.port) {
+				logf("%s rejected MITM after TLS handshake (connection reset); auto-bypassing host", c.host)
+				captures.add(Capture{
+					Time:        time.Now().UTC().Format(time.RFC3339Nano),
+					Method:      "TLS",
+					Scheme:      "https",
+					Host:        c.host,
+					Path:        "(auto-passthrough)",
+					Status:      0,
+					ReqHeaders:  map[string][]string{},
+					RespHeaders: map[string][]string{},
+					Error:       "Client rejected MITM certificate (non-system TLS or SSL pinning); switched host to passthrough",
+				})
+			}
+		}
+	}
+	return n, err
+}
+
+func (p *proxy) hostKey(host, port string) string {
+	return normalizeHost(host) + ":" + port
+}
+
+func (p *proxy) shouldBypass(host, port string) bool {
+	key := p.hostKey(host, port)
+	p.bypassMu.Lock()
+	defer p.bypassMu.Unlock()
+	exp, ok := p.bypass[key]
+	if !ok {
+		return false
+	}
+	if time.Now().After(exp) {
+		delete(p.bypass, key)
+		return false
+	}
+	return true
+}
+
+func (p *proxy) markMITMWorked(host, port string) {
+	key := p.hostKey(host, port)
+	p.bypassMu.Lock()
+	p.mitmWorked[key] = true
+	delete(p.bypass, key)
+	p.bypassMu.Unlock()
+}
+
+func (p *proxy) markBypassIfNeverWorked(host, port string) bool {
+	key := p.hostKey(host, port)
+	p.bypassMu.Lock()
+	defer p.bypassMu.Unlock()
+	if p.mitmWorked[key] {
+		return false
+	}
+	if _, already := p.bypass[key]; already {
+		return false
+	}
+	p.bypass[key] = time.Now().Add(10 * time.Minute)
+	return true
 }
 
 func newProxy() (*proxy, error) {
@@ -262,15 +360,18 @@ func newProxy() (*proxy, error) {
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 	}
 	p := &proxy{
-		attacker: attacker,
-		chains:   newChainCache(),
-		client:   &http.Client{Transport: tr},
+		attacker:   attacker,
+		chains:     newChainCache(),
+		client:     &http.Client{Transport: tr},
+		bypass:     make(map[string]time.Time),
+		mitmWorked: make(map[string]bool),
 	}
 	p.chanL = newChanListener(nil)
 	p.httpSrv = &http.Server{
 		Handler:           http.HandlerFunc(p.serveHTTP),
 		ReadHeaderTimeout: 15 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		ErrorLog:          log.New(logWriter{}, "", 0),
 	}
 	return p, nil
 }
@@ -439,7 +540,7 @@ func (p *proxy) handleClient(conn net.Conn) {
 }
 
 func (p *proxy) handleConnect(conn net.Conn, br *bufio.Reader, host, port string) {
-	if port != "443" {
+	if port != "443" || p.shouldBypass(host, port) {
 		p.tunnel(conn, br, host, port)
 		return
 	}
@@ -534,6 +635,7 @@ func (p *proxy) mitmConn(raw net.Conn, connectHost, connectPort string) {
 	_ = raw.SetDeadline(time.Now().Add(20 * time.Second))
 	if err := tlsConn.Handshake(); err != nil {
 		logf("TLS handshake failed (%s): %v", connectHost, err)
+		p.markBypassIfNeverWorked(connectHost, connectPort)
 		captures.add(Capture{
 			Time:        time.Now().UTC().Format(time.RFC3339Nano),
 			Method:      "TLS",
@@ -553,7 +655,13 @@ func (p *proxy) mitmConn(raw net.Conn, connectHost, connectPort string) {
 	logf("%s TLS ok: %s / %s / alpn=%q", connectHost,
 		tls.VersionName(state.Version), tls.CipherSuiteName(state.CipherSuite), state.NegotiatedProtocol)
 	select {
-	case p.chanL.conns <- tlsConn:
+	case p.chanL.conns <- &mitmTrackConn{
+		Conn:        tlsConn,
+		proxy:       p,
+		host:        connectHost,
+		port:        connectPort,
+		handshakeAt: time.Now(),
+	}:
 	case <-p.chanL.closed:
 		_ = tlsConn.Close()
 	}
@@ -656,11 +764,9 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	scheme := r.URL.Scheme
 	if scheme == "" {
-		if r.TLS != nil {
-			scheme = "https"
-		} else {
-			scheme = "http"
-		}
+		// Non-CONNECT HTTP proxy requests always carry an absolute http:// URL;
+		// origin-form requests arrive over MITM TLS connections.
+		scheme = "https"
 	}
 	if host == "" {
 		http.Error(w, "mitmcat: missing host", http.StatusBadGateway)
