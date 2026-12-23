@@ -85,3 +85,7 @@ Scripts/        Release IPA / TIPA build script
 
 - [huami1314/mloc](https://github.com/huami1314/mloc)
 - [mitmproxy/mitmproxy#8731](https://github.com/mitmproxy/mitmproxy/pull/8731)
+
+## License
+
+Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
