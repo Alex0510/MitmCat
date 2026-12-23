@@ -31,10 +31,18 @@ The vulnerable path appears to date to iOS 12 / macOS 10.14 Mojave (2018), when 
 
 - Intercepts HTTP/HTTPS traffic that respects the system proxy and uses Apple's
   system TLS stack (`NSURLSession`, `WKWebView`, Safari, etc.).
+- **Known unsupported apps (e.g., WeChat Mini Programs `wx.request`, WeType)**:
+  These apps do not use Apple's system `libboringssl` → `Security.framework`
+  bridge for API requests; instead, they ship their own bundled TLS stack
+  (such as Tencent's embedded Cronet/BoringSSL). Because the bundled stack
+  validates the certificate chain itself and is not affected by
+  CVE-2026-114015, it rejects the malformed leaf certificate and resets the
+  connection. (Requests inside WeChat that still use `NSURLSession`, such as
+  image downloads from `mmbiz.qpic.cn`, can still be decrypted.)
 - Apps using custom sockets, raw TCP/UDP, QUIC/HTTP3, SSL pinning, or bundled
-  non-system TLS stacks (such as embedded Cronet/BoringSSL) cannot be decrypted
-  via CVE-2026-114015; hosts that reject MITM are automatically switched to
-  passthrough tunnels so those apps remain online.
+  non-system TLS stacks cannot be decrypted via CVE-2026-114015; hosts that
+  reject MITM are automatically switched to passthrough tunnels so those apps
+  remain online.
 - On iOS versions with the CVE-2026-114015 fix, the malformed-leaf TLS
   handshake fails.
 - Non-443 CONNECT requests and hosts whose upstream certificate chain cannot be
