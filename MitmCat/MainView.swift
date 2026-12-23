@@ -2,6 +2,7 @@ import NetworkExtension
 import SwiftUI
 
 struct MainView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store = CaptureStore()
     @StateObject private var toast = ToastController()
 
@@ -39,6 +40,11 @@ struct MainView: View {
                     }
                 }
                 .copyToast(message: $toast.message)
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active {
+                        Task { await store.refreshCaptures() }
+                    }
+                }
         }
     }
 

@@ -24,6 +24,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         ipv4.excludedRoutes = [.default()]
 
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: Self.peerIP)
+        settings.mtu = 1500
         settings.ipv4Settings = ipv4
 
         let proxy = NEProxySettings()
@@ -32,29 +33,35 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         proxy.httpsEnabled = true
         proxy.httpsServer = NEProxyServer(address: "127.0.0.1", port: Int(Self.proxyPort))
         proxy.excludeSimpleHostnames = false
-        // nil means apply to all connections handled by this Network Extension.
-        proxy.matchDomains = nil
+        proxy.exceptionList = ["127.0.0.1", "localhost"]
+        // Empty string matches all domains globally even when the default IPv4 route is excluded.
+        proxy.matchDomains = [""]
         settings.proxySettings = proxy
+
+        let logPath = (NSTemporaryDirectory() as NSString)
+            .appendingPathComponent("mitmcat-go.log")
+        let result = logPath.withCString { path in
+            mitmcat_start(Int32(Self.proxyPort), path)
+        }
+        guard result == 0 else {
+            logger.error("mitmcat_start failed: \(result, privacy: .public)")
+            completionHandler(TunnelError.proxyStartFailed)
+            return
+        }
+        proxyRunning = true
 
         logger.log("Applying tunnel settings, proxy=127.0.0.1:\(Self.proxyPort, privacy: .public)")
         setTunnelNetworkSettings(settings) { [weak self] error in
             guard let self else { return }
             if let error {
                 self.logger.error("setTunnelNetworkSettings failed: \(error.localizedDescription, privacy: .public)")
+                if self.proxyRunning {
+                    mitmcat_stop()
+                    self.proxyRunning = false
+                }
                 completionHandler(error)
                 return
             }
-            let logPath = (NSTemporaryDirectory() as NSString)
-                .appendingPathComponent("mitmcat-go.log")
-            let result = logPath.withCString { path in
-                mitmcat_start(Int32(Self.proxyPort), path)
-            }
-            guard result == 0 else {
-                self.logger.error("mitmcat_start failed: \(result, privacy: .public)")
-                completionHandler(TunnelError.proxyStartFailed)
-                return
-            }
-            self.proxyRunning = true
             self.reflectPackets()
             self.logger.log("Proxy started on 127.0.0.1:\(Self.proxyPort, privacy: .public)")
             completionHandler(nil)
