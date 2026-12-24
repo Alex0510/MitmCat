@@ -1,16 +1,47 @@
 import Combine
 import Foundation
 import NetworkExtension
+import Security
 
 @MainActor
 final class TunnelManager: ObservableObject {
-    static let providerBundleIdentifier = "sb.moe.mitmcat.tunnel"
+    static let proxyPort: Int = 11451
+    static let controlTokenKey = "controlToken"
+
+    static let providerBundleIdentifier: String = {
+        if let plugInsURL = Bundle.main.builtInPlugInsURL,
+           let items = try? FileManager.default.contentsOfDirectory(
+               at: plugInsURL,
+               includingPropertiesForKeys: nil
+           )
+        {
+            for item in items where item.pathExtension == "appex" {
+                if let bundle = Bundle(url: item), let id = bundle.bundleIdentifier, !id.isEmpty {
+                    return id
+                }
+            }
+        }
+        let mainID = Bundle.main.bundleIdentifier ?? "sb.moe.mitmcat"
+        return "\(mainID).tunnel"
+    }()
 
     @Published private(set) var status: NEVPNStatus = .invalid
     @Published private(set) var lastError: String?
 
     private var manager: NETunnelProviderManager?
     private var statusObserver: NSObjectProtocol?
+    private var controlToken: String?
+    private var preferLoopbackControl = false
+
+    private lazy var loopbackSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.connectionProxyDictionary = [:]
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 3
+        config.timeoutIntervalForResource = 5
+        return URLSession(configuration: config)
+    }()
 
     init() {
         statusObserver = NotificationCenter.default.addObserver(
@@ -23,6 +54,9 @@ final class TunnelManager: ObservableObject {
             Task { @MainActor in
                 if let connection {
                     self.status = connection.status
+                    if connection.status == .disconnected || connection.status == .invalid {
+                        self.preferLoopbackControl = false
+                    }
                 } else {
                     await self.reload()
                 }
@@ -80,6 +114,12 @@ final class TunnelManager: ObservableObject {
             }) {
                 self.manager = manager
                 self.status = manager.connection.status
+                if let proto = manager.protocolConfiguration as? NETunnelProviderProtocol,
+                   let savedToken = proto.providerConfiguration?[Self.controlTokenKey] as? String,
+                   !savedToken.isEmpty
+                {
+                    self.controlToken = savedToken
+                }
             }
             self.lastError = nil
         } catch {
@@ -90,10 +130,12 @@ final class TunnelManager: ObservableObject {
     func connect() async {
         do {
             let manager = try await loadOrCreateManager()
+            let token = Self.generateControlToken()
             let proto = NETunnelProviderProtocol()
             proto.providerBundleIdentifier = Self.providerBundleIdentifier
             proto.serverAddress = "mitmcat"
             proto.username = "mitmcat"
+            proto.providerConfiguration = [Self.controlTokenKey: token]
             manager.protocolConfiguration = proto
             manager.localizedDescription = "MitmCat"
             manager.isEnabled = true
@@ -101,8 +143,12 @@ final class TunnelManager: ObservableObject {
             try await manager.saveToPreferences()
             try await manager.loadFromPreferences()
             self.manager = manager
+            self.controlToken = token
+            self.preferLoopbackControl = false
             self.status = manager.connection.status
-            try manager.connection.startVPNTunnel()
+            try manager.connection.startVPNTunnel(options: [
+                "mitmcat_token": token as NSString,
+            ])
             lastError = nil
         } catch {
             lastError = error.localizedDescription
@@ -110,25 +156,110 @@ final class TunnelManager: ObservableObject {
     }
 
     func disconnect() {
+        preferLoopbackControl = false
         manager?.connection.stopVPNTunnel()
     }
 
     func sendMessage(_ message: String) async -> Data? {
+        if preferLoopbackControl, let data = await sendLoopbackControl(message) {
+            return data
+        }
+
+        if let ipcData = await sendProviderIPC(message) {
+            return ipcData
+        }
+
+        if let data = await sendLoopbackControl(message) {
+            preferLoopbackControl = true
+            return data
+        }
+        return nil
+    }
+
+    private func sendProviderIPC(_ message: String) async -> Data? {
         guard let session = manager?.connection as? NETunnelProviderSession else {
             return nil
         }
         return await withCheckedContinuation { continuation in
+            let lock = NSLock()
+            var resumed = false
+            let finish: @Sendable (Data?) -> Void = { data in
+                lock.lock()
+                let shouldResume = !resumed
+                resumed = true
+                lock.unlock()
+                if shouldResume {
+                    continuation.resume(returning: data)
+                }
+            }
+
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 1.5) {
+                finish(nil)
+            }
+
             do {
                 try session.sendProviderMessage(Data(message.utf8)) { response in
-                    continuation.resume(returning: response)
+                    finish(response)
                 }
             } catch {
-                Task { @MainActor [weak self] in
-                    self?.lastError = error.localizedDescription
-                }
-                continuation.resume(returning: nil)
+                finish(nil)
             }
         }
+    }
+
+    private func sendLoopbackControl(_ message: String) async -> Data? {
+        guard let token = controlToken, !token.isEmpty else { return nil }
+        let method: String
+        let pathAndQuery: String
+        if message.hasPrefix("__captures_since__:") {
+            let afterID = String(message.dropFirst("__captures_since__:".count))
+            method = "GET"
+            pathAndQuery = "/__mitmcat__/captures?after=\(afterID)"
+        } else {
+            switch message {
+            case "__captures__":
+                method = "GET"
+                pathAndQuery = "/__mitmcat__/captures?after=0"
+            case "__clear_captures__":
+                method = "POST"
+                pathAndQuery = "/__mitmcat__/captures/clear"
+            case "__log__":
+                method = "GET"
+                pathAndQuery = "/__mitmcat__/log"
+            case "__clear_log__":
+                method = "POST"
+                pathAndQuery = "/__mitmcat__/log/clear"
+            default:
+                return nil
+            }
+        }
+
+        guard let url = URL(string: "http://127.0.0.1:\(Self.proxyPort)\(pathAndQuery)") else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue(token, forHTTPHeaderField: "X-MitmCat-Token")
+
+        do {
+            let (data, response) = try await loopbackSession.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                return nil
+            }
+            return data
+        } catch {
+            return nil
+        }
+    }
+
+    private static func generateControlToken() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        if status == errSecSuccess {
+            return bytes.map { String(format: "%02x", $0) }.joined()
+        }
+        return UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            + UUID().uuidString.replacingOccurrences(of: "-", with: "")
     }
 
     private func loadOrCreateManager() async throws -> NETunnelProviderManager {
