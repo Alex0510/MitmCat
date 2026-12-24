@@ -27,11 +27,44 @@ final class TunnelManager: ObservableObject {
 
     @Published private(set) var status: NEVPNStatus = .invalid
     @Published private(set) var lastError: String?
+    @Published private(set) var diagnosticLogs: [String] = []
 
     private var manager: NETunnelProviderManager?
     private var statusObserver: NSObjectProtocol?
     private var controlToken: String?
     private var preferLoopbackControl = false
+    private var loggedTransport: String?
+
+    private static let logTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss.SSS"
+        return f
+    }()
+
+    private func appendDiagnostic(_ message: String) {
+        let stamp = Self.logTimeFormatter.string(from: Date())
+        diagnosticLogs.append("[\(stamp)] \(message)")
+        if diagnosticLogs.count > 120 {
+            diagnosticLogs.removeFirst(diagnosticLogs.count - 120)
+        }
+    }
+
+    private func describeError(_ error: Error) -> String {
+        let ns = error as NSError
+        return "\(error.localizedDescription) (\(ns.domain) code=\(ns.code))"
+    }
+
+    var activeTransportDescription: String {
+        if preferLoopbackControl {
+            return "loopback (127.0.0.1:\(Self.proxyPort))"
+        }
+        return "provider IPC"
+    }
+
+    func clearDiagnostics() {
+        diagnosticLogs.removeAll()
+        loggedTransport = nil
+    }
 
     private lazy var loopbackSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -53,9 +86,14 @@ final class TunnelManager: ObservableObject {
             let connection = notification.object as? NEVPNConnection
             Task { @MainActor in
                 if let connection {
+                    let previous = self.status
                     self.status = connection.status
+                    if previous != connection.status {
+                        self.appendDiagnostic("VPN status: \(self.statusText) (\(connection.status.rawValue))")
+                    }
                     if connection.status == .disconnected || connection.status == .invalid {
                         self.preferLoopbackControl = false
+                        self.loggedTransport = nil
                     }
                 } else {
                     await self.reload()
@@ -120,15 +158,20 @@ final class TunnelManager: ObservableObject {
                 {
                     self.controlToken = savedToken
                 }
+                appendDiagnostic("Loaded VPN profile (\(Self.providerBundleIdentifier)), status=\(statusText)")
+            } else {
+                appendDiagnostic("No saved VPN profile for \(Self.providerBundleIdentifier)")
             }
             self.lastError = nil
         } catch {
             self.lastError = error.localizedDescription
+            appendDiagnostic("loadAllFromPreferences failed: \(describeError(error))")
         }
     }
 
     func connect() async {
         do {
+            appendDiagnostic("Starting tunnel (\(Self.providerBundleIdentifier))…")
             let manager = try await loadOrCreateManager()
             let token = Self.generateControlToken()
             let proto = NETunnelProviderProtocol()
@@ -145,18 +188,23 @@ final class TunnelManager: ObservableObject {
             self.manager = manager
             self.controlToken = token
             self.preferLoopbackControl = false
+            self.loggedTransport = nil
             self.status = manager.connection.status
             try manager.connection.startVPNTunnel(options: [
                 "mitmcat_token": token as NSString,
             ])
+            appendDiagnostic("startVPNTunnel requested")
             lastError = nil
         } catch {
             lastError = error.localizedDescription
+            appendDiagnostic("connect failed: \(describeError(error))")
         }
     }
 
     func disconnect() {
         preferLoopbackControl = false
+        loggedTransport = nil
+        appendDiagnostic("Stopping tunnel…")
         manager?.connection.stopVPNTunnel()
     }
 
@@ -166,11 +214,19 @@ final class TunnelManager: ObservableObject {
         }
 
         if let ipcData = await sendProviderIPC(message) {
+            if loggedTransport != "ipc" {
+                loggedTransport = "ipc"
+                appendDiagnostic("Extension channel: provider IPC")
+            }
             return ipcData
         }
 
         if let data = await sendLoopbackControl(message) {
             preferLoopbackControl = true
+            if loggedTransport != "loopback" {
+                loggedTransport = "loopback"
+                appendDiagnostic("Provider IPC returned nil; switched to loopback 127.0.0.1:\(Self.proxyPort)")
+            }
             return data
         }
         return nil
