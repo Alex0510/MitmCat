@@ -151,28 +151,28 @@ struct Capture: Codable, Identifiable, Hashable {
     var detailText: String {
         var lines: [String] = []
         lines.append("\(method) \(fullURL)")
-        lines.append("Status: \(statusLabel)")
-        lines.append("Time: \(time)")
-        lines.append("Duration: \(formattedDuration)")
-        lines.append("Request size: \(reqSize) bytes")
-        lines.append("Response size: \(respSize) bytes")
+        lines.append(String(format: NSLocalizedString("Status: %@", comment: ""), statusLabel))
+        lines.append(String(format: NSLocalizedString("Time: %@", comment: ""), time))
+        lines.append(String(format: NSLocalizedString("Duration: %@", comment: ""), formattedDuration))
+        lines.append(String(format: NSLocalizedString("Request size: %lld bytes", comment: ""), reqSize))
+        lines.append(String(format: NSLocalizedString("Response size: %lld bytes", comment: ""), respSize))
         if let error, !error.isEmpty {
-            lines.append("Error: \(error)")
+            lines.append(String(format: NSLocalizedString("Error: %@", comment: ""), error))
         }
         lines.append("")
-        lines.append("--- Request headers ---")
+        lines.append(NSLocalizedString("--- Request headers ---", comment: ""))
         lines.append(Self.formatHeaders(reqHeaders))
         if !reqPreview.isEmpty {
             lines.append("")
-            lines.append("--- Request body ---")
+            lines.append(NSLocalizedString("--- Request body ---", comment: ""))
             lines.append(reqPreview)
         }
         lines.append("")
-        lines.append("--- Response headers ---")
+        lines.append(NSLocalizedString("--- Response headers ---", comment: ""))
         lines.append(Self.formatHeaders(respHeaders))
         if !respPreview.isEmpty {
             lines.append("")
-            lines.append("--- Response body ---")
+            lines.append(NSLocalizedString("--- Response body ---", comment: ""))
             lines.append(respPreview)
         }
         return lines.joined(separator: "\n")

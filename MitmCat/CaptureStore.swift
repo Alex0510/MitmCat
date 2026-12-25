@@ -13,6 +13,19 @@ enum CaptureFilter: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// User-visible chip title. Technical filters (JSON/HTTPS/GET/POST)
+    /// keep their protocol names in every language.
+    var localizedTitle: String {
+        switch self {
+        case .all:
+            return NSLocalizedString("All", comment: "")
+        case .errors:
+            return NSLocalizedString("Errors", comment: "")
+        case .json, .https, .get, .post:
+            return rawValue
+        }
+    }
+
     func matches(_ capture: Capture) -> Bool {
         switch self {
         case .all:
@@ -301,24 +314,24 @@ final class CaptureStore: ObservableObject {
 
     var combinedLogText: String {
         var sections: [String] = []
-        let appBundleID = Bundle.main.bundleIdentifier ?? "unknown"
+        let appBundleID = Bundle.main.bundleIdentifier ?? NSLocalizedString("Unknown", comment: "")
         let header = [
-            "App: \(appBundleID)",
-            "Extension: \(TunnelManager.providerBundleIdentifier)",
-            "Status: \(tunnel.statusText)",
-            "Channel: \(tunnel.activeTransportDescription)",
+            String(format: NSLocalizedString("App: %@", comment: ""), appBundleID),
+            String(format: NSLocalizedString("Extension: %@", comment: ""), TunnelManager.providerBundleIdentifier),
+            String(format: NSLocalizedString("Status: %@", comment: ""), tunnel.statusText),
+            String(format: NSLocalizedString("Channel: %@", comment: ""), tunnel.activeTransportDescription),
         ].joined(separator: "\n")
-        sections.append("=== Diagnostics ===\n\(header)")
+        sections.append("\(NSLocalizedString("=== Diagnostics ===", comment: ""))\n\(header)")
 
         if !tunnel.diagnosticLogs.isEmpty {
-            sections.append("=== Tunnel Events ===\n\(tunnel.diagnosticLogs.joined(separator: "\n"))")
+            sections.append("\(NSLocalizedString("=== Tunnel Events ===", comment: ""))\n\(tunnel.diagnosticLogs.joined(separator: "\n"))")
         }
 
         let trimmedProxy = proxyLog.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedProxy.isEmpty {
-            sections.append("=== Proxy Logs ===\n\(trimmedProxy)")
+            sections.append("\(NSLocalizedString("=== Proxy Logs ===", comment: ""))\n\(trimmedProxy)")
         } else if tunnel.status == .connected {
-            sections.append("=== Proxy Logs ===\n(No proxy log entries yet)")
+            sections.append("\(NSLocalizedString("=== Proxy Logs ===", comment: ""))\n\(NSLocalizedString("(No proxy log entries yet)", comment: ""))")
         }
         return sections.joined(separator: "\n\n")
     }

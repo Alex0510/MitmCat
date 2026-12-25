@@ -66,7 +66,7 @@ final class FilterChipsCell: UITableViewCell {
             let count = counts[filter] ?? 0
 
             let title = NSMutableAttributedString(
-                string: filter.rawValue,
+                string: filter.localizedTitle,
                 attributes: [
                     .font: UIFont.systemFont(ofSize: 12, weight: .semibold),
                     .foregroundColor: isSelected ? UIColor.white : UIColor.label,

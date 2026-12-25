@@ -15,6 +15,24 @@ A minimal iOS Network Extension app with an embedded Go HTTP/HTTPS MITM proxy.
   so **no CA certificate installation or trust setup is required** on vulnerable iOS versions.
 - No WireGuard and no external mitmproxy process are required.
 
+## 中文界面与历史导出
+
+- **简体中文**：界面文案已完整本地化（`MitmCat/zh-Hans.lproj/Localizable.strings`），
+  跟随系统语言自动切换：系统为简体中文时显示中文，其他语言显示英文。
+  HTTP 方法、请求/响应头名称、日志原文、cURL 命令等技术内容保持原样不翻译。
+- **历史导出**：在「历史记录」页右上角菜单可导出全部会话或全部收藏；
+  单个会话、单条收藏可左滑或长按导出；会话详情页右上角也有导出按钮。
+  导出通过 iOS 系统分享面板保存/发送，文件名形如
+  `MitmCat-全部会话-20261225-143005.har`。两种格式：
+  - **HAR 1.2**（`.har`）：可用 Charles、浏览器开发者工具等打开。
+    条目按时间正序，含请求/响应头、查询参数、状态、耗时与正文预览。
+  - **JSON**（`.json`）：保留会话/收藏分组与每条抓包的全部字段
+    （时间、方法、URL、host、path、状态、耗时、大小、头、正文预览、错误）。
+  - 注意：正文是抓包时保存的预览，可能被截断；二进制内容为
+    `[binary …]` 占位。导出如实保留预览，不会伪造完整正文。
+    HAR 中的 `httpVersion` 固定报告 `HTTP/1.1`（代理对客户端即以此通信，
+    原始协商版本未记录）。
+
 ## Screenshots
 
 <p align="center">

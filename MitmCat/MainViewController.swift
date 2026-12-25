@@ -34,7 +34,7 @@ final class MainViewController: UIViewController {
             target: self,
             action: #selector(openLogs)
         )
-        logsItem.accessibilityLabel = "Logs"
+        logsItem.accessibilityLabel = NSLocalizedString("Logs", comment: "")
         navigationItem.leftBarButtonItem = logsItem
 
         let historyItem = UIBarButtonItem(
@@ -43,12 +43,12 @@ final class MainViewController: UIViewController {
             target: self,
             action: #selector(openHistory)
         )
-        historyItem.accessibilityLabel = "History and Favorites"
+        historyItem.accessibilityLabel = NSLocalizedString("History and Favorites", comment: "")
         navigationItem.rightBarButtonItem = historyItem
 
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
-        searchController.searchBar.placeholder = "Filter by host, path, method, or status"
+        searchController.searchBar.placeholder = NSLocalizedString("Filter by host, path, method, or status", comment: "")
         navigationItem.searchController = searchController
         navigationItem.hidesSearchBarWhenScrolling = false
         definesPresentationContext = true
@@ -133,11 +133,11 @@ final class MainViewController: UIViewController {
         }
         switch store.tunnel.status {
         case .connecting, .reasserting:
-            return "Connecting…"
+            return NSLocalizedString("Connecting…", comment: "")
         case .disconnecting:
-            return "Disconnecting…"
+            return NSLocalizedString("Disconnecting…", comment: "")
         default:
-            return "Stopped"
+            return NSLocalizedString("Stopped", comment: "")
         }
     }
 
@@ -181,7 +181,7 @@ extension MainViewController: UITableViewDataSource, UITableViewDelegate {
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         guard section == Section.capture.rawValue else { return nil }
         if !store.isEffectivelyConnected && store.captures.isEmpty {
-            return "Intercepts HTTP/HTTPS traffic from apps using the system proxy."
+            return NSLocalizedString("Intercepts HTTP/HTTPS traffic from apps using the system proxy.", comment: "")
         }
         return nil
     }
@@ -192,7 +192,7 @@ extension MainViewController: UITableViewDataSource, UITableViewDelegate {
 
         let container = UIView()
         let left = UILabel()
-        left.text = "TRAFFIC"
+        left.text = NSLocalizedString("TRAFFIC", comment: "")
         left.font = .preferredFont(forTextStyle: .footnote)
         left.textColor = .secondaryLabel
         left.translatesAutoresizingMaskIntoConstraints = false
@@ -202,7 +202,7 @@ extension MainViewController: UITableViewDataSource, UITableViewDelegate {
         right.textColor = .secondaryLabel
         right.translatesAutoresizingMaskIntoConstraints = false
         if store.isFiltered {
-            right.text = "\(store.filteredCaptures.count) of \(store.captures.count)"
+            right.text = String(format: NSLocalizedString("%d of %d", comment: ""), store.filteredCaptures.count, store.captures.count)
         } else if !store.captures.isEmpty {
             right.text = "\(store.captures.count) · \(Capture.formatBytes(store.totalBytes))"
         }
@@ -289,20 +289,20 @@ extension MainViewController: UITableViewDataSource, UITableViewDelegate {
                 let cell = tableView.dequeueReusableCell(withIdentifier: EmptyStateCell.reuseIdentifier, for: indexPath) as! EmptyStateCell
                 if store.isFiltered {
                     cell.configure(
-                        title: "No Matching Requests",
-                        message: "Try a different search query or clear your filters.",
+                        title: NSLocalizedString("No Matching Requests", comment: ""),
+                        message: NSLocalizedString("Try a different search query or clear your filters.", comment: ""),
                         showReset: true
                     )
                 } else if store.isEffectivelyConnected {
                     cell.configure(
-                        title: "Listening for Traffic",
-                        message: "Open Safari or another app to inspect HTTP and HTTPS requests.",
+                        title: NSLocalizedString("Listening for Traffic", comment: ""),
+                        message: NSLocalizedString("Open Safari or another app to inspect HTTP and HTTPS requests.", comment: ""),
                         showReset: false
                     )
                 } else {
                     cell.configure(
-                        title: "No Captures Yet",
-                        message: "Enable Capture above to start inspecting requests.",
+                        title: NSLocalizedString("No Captures Yet", comment: ""),
+                        message: NSLocalizedString("Enable Capture above to start inspecting requests.", comment: ""),
                         showReset: false
                     )
                 }
@@ -343,13 +343,13 @@ extension MainViewController: UITableViewDataSource, UITableViewDelegate {
 
         let capture = store.filteredCaptures[indexPath.row]
         let isFav = store.isFavorite(capture)
-        let action = UIContextualAction(style: .normal, title: isFav ? "Unfavorite" : "Favorite") { [weak self] _, _, completion in
+        let action = UIContextualAction(style: .normal, title: isFav ? NSLocalizedString("Unfavorite", comment: "") : NSLocalizedString("Favorite", comment: "")) { [weak self] _, _, completion in
             guard let self else {
                 completion(false)
                 return
             }
             let added = self.store.toggleFavorite(capture)
-            self.toast.show(added ? "Added to Favorites" : "Removed from Favorites")
+            self.toast.show(added ? NSLocalizedString("Added to Favorites", comment: "") : NSLocalizedString("Removed from Favorites", comment: ""))
             completion(true)
         }
         action.image = UIImage(systemName: isFav ? "star.slash" : "star.fill")
@@ -374,28 +374,28 @@ extension MainViewController: UITableViewDataSource, UITableViewDelegate {
             guard let self else { return nil }
             let isFav = self.store.isFavorite(capture)
             let favAction = UIAction(
-                title: isFav ? "Remove from Favorites" : "Add to Favorites",
+                title: isFav ? NSLocalizedString("Remove from Favorites", comment: "") : NSLocalizedString("Add to Favorites", comment: ""),
                 image: UIImage(systemName: isFav ? "star.slash" : "star")
             ) { _ in
                 let added = self.store.toggleFavorite(capture)
-                self.toast.show(added ? "Added to Favorites" : "Removed from Favorites")
+                self.toast.show(added ? NSLocalizedString("Added to Favorites", comment: "") : NSLocalizedString("Removed from Favorites", comment: ""))
             }
 
             var copyActions: [UIAction] = [
-                UIAction(title: "Copy URL") { _ in
-                    self.toast.copy(capture.fullURL, label: "Copied URL")
+                UIAction(title: NSLocalizedString("Copy URL", comment: "")) { _ in
+                    self.toast.copy(capture.fullURL, label: NSLocalizedString("Copied URL", comment: ""))
                 },
-                UIAction(title: "Copy as cURL") { _ in
-                    self.toast.copy(capture.cURLCommand, label: "Copied cURL")
+                UIAction(title: NSLocalizedString("Copy as cURL", comment: "")) { _ in
+                    self.toast.copy(capture.cURLCommand, label: NSLocalizedString("Copied cURL", comment: ""))
                 },
             ]
             if !capture.respPreview.isEmpty {
-                copyActions.append(UIAction(title: "Copy Response Body") { _ in
-                    self.toast.copy(capture.respPreview, label: "Copied Response Body")
+                copyActions.append(UIAction(title: NSLocalizedString("Copy Response Body", comment: "")) { _ in
+                    self.toast.copy(capture.respPreview, label: NSLocalizedString("Copied Response Body", comment: ""))
                 })
             }
 
-            let shareAction = UIAction(title: "Share Capture", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+            let shareAction = UIAction(title: NSLocalizedString("Share Capture", comment: ""), image: UIImage(systemName: "square.and.arrow.up")) { _ in
                 self.share(capture, sourceView: cell)
             }
 
@@ -424,7 +424,7 @@ private final class CaptureToggleCell: UITableViewCell {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
 
-        titleLabel.text = "Capture"
+        titleLabel.text = NSLocalizedString("Capture", comment: "")
         titleLabel.font = .preferredFont(forTextStyle: .body)
         titleLabel.textColor = .label
 
@@ -495,7 +495,7 @@ private final class ErrorBannerCell: UITableViewCell {
         messageLabel.textColor = .systemRed
         messageLabel.numberOfLines = 0
 
-        dismissButton.setTitle("Dismiss", for: .normal)
+        dismissButton.setTitle(NSLocalizedString("Dismiss", comment: ""), for: .normal)
         dismissButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .medium)
         dismissButton.setTitleColor(.systemRed, for: .normal)
         dismissButton.setContentHuggingPriority(.required, for: .horizontal)

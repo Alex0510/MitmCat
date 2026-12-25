@@ -1,6 +1,175 @@
 import Combine
 import UIKit
 
+/// Builds export menus / format choosers and presents the system share
+/// sheet for a generated HAR or JSON file. Used by the history list
+/// (all sessions, favorites, single rows) and the session detail screen.
+/// Weak box so menu actions can reference their anchor without a
+/// retain cycle (bar item -> menu -> action -> bar item).
+private final class WeakReference<T: AnyObject> {
+    weak var value: T?
+    init(_ value: T?) { self.value = value }
+}
+
+private enum HistoryExportPresenter {
+    /// Submenu with "Export as HAR" / "Export as JSON" children.
+    /// `document` is evaluated when an action is tapped so bulk exports
+    /// always use the latest store contents.
+    static func menu(
+        title: String,
+        imageName: String? = "square.and.arrow.up",
+        isEnabled: Bool = true,
+        emptyMessage: String,
+        scopeLabel: String,
+        presenter: UIViewController,
+        barButtonItem: UIBarButtonItem? = nil,
+        sourceView: UIView? = nil,
+        document: @escaping () -> CaptureExportDocument?
+    ) -> UIMenu {
+        let barButtonBox = WeakReference(barButtonItem)
+        let sourceViewBox = WeakReference(sourceView)
+        let actions = [CaptureExportFormat.har, .json].map { format in
+            UIAction(
+                title: format == .har
+                    ? NSLocalizedString("Export as HAR", comment: "")
+                    : NSLocalizedString("Export as JSON", comment: ""),
+                attributes: isEnabled ? [] : [.disabled]
+            ) { [weak presenter] _ in
+                guard let presenter else { return }
+                export(
+                    document: document(),
+                    format: format,
+                    emptyMessage: emptyMessage,
+                    scopeLabel: scopeLabel,
+                    presenter: presenter,
+                    barButtonItem: barButtonBox.value,
+                    sourceView: sourceViewBox.value
+                )
+            }
+        }
+        return UIMenu(
+            title: title,
+            image: imageName.map { UIImage(systemName: $0) },
+            options: [],
+            children: actions
+        )
+    }
+
+    /// Action sheet variant used by swipe actions, where a submenu
+    /// cannot be shown.
+    static func presentFormatChooser(
+        title: String,
+        emptyMessage: String,
+        scopeLabel: String,
+        presenter: UIViewController,
+        sourceView: UIView?,
+        document: @escaping () -> CaptureExportDocument?
+    ) {
+        let sourceViewBox = WeakReference(sourceView)
+        let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
+        for format in [CaptureExportFormat.har, .json] {
+            sheet.addAction(UIAlertAction(
+                title: format == .har
+                    ? NSLocalizedString("Export as HAR", comment: "")
+                    : NSLocalizedString("Export as JSON", comment: ""),
+                style: .default
+            ) { [weak presenter] _ in
+                guard let presenter else { return }
+                export(
+                    document: document(),
+                    format: format,
+                    emptyMessage: emptyMessage,
+                    scopeLabel: scopeLabel,
+                    presenter: presenter,
+                    sourceView: sourceViewBox.value
+                )
+            })
+        }
+        sheet.addAction(UIAlertAction(
+            title: NSLocalizedString("Cancel", comment: ""),
+            style: .cancel
+        ))
+        anchor(sheet, presenter: presenter, sourceView: sourceView)
+        presenter.present(sheet, animated: true)
+    }
+
+    private static func export(
+        document: CaptureExportDocument?,
+        format: CaptureExportFormat,
+        emptyMessage: String,
+        scopeLabel: String,
+        presenter: UIViewController,
+        barButtonItem: UIBarButtonItem? = nil,
+        sourceView: UIView? = nil
+    ) {
+        guard let document, document.captureCount > 0 else {
+            presentAlert(
+                title: NSLocalizedString("Export", comment: ""),
+                message: emptyMessage,
+                presenter: presenter,
+                barButtonItem: barButtonItem,
+                sourceView: sourceView
+            )
+            return
+        }
+        do {
+            let url = try CaptureExporter.writeTemporaryFile(
+                for: document,
+                format: format,
+                scopeLabel: scopeLabel
+            )
+            let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            anchor(activity, presenter: presenter, barButtonItem: barButtonItem, sourceView: sourceView)
+            presenter.present(activity, animated: true)
+        } catch {
+            presentAlert(
+                title: NSLocalizedString("Export Failed", comment: ""),
+                message: NSLocalizedString("Could not create the export file.", comment: ""),
+                presenter: presenter,
+                barButtonItem: barButtonItem,
+                sourceView: sourceView
+            )
+        }
+    }
+
+    private static func presentAlert(
+        title: String,
+        message: String,
+        presenter: UIViewController,
+        barButtonItem: UIBarButtonItem?,
+        sourceView: UIView?
+    ) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))
+        anchor(alert, presenter: presenter, barButtonItem: barButtonItem, sourceView: sourceView)
+        presenter.present(alert, animated: true)
+    }
+
+    /// iPad popover anchoring so share sheets / action sheets don't crash.
+    private static func anchor(
+        _ controller: UIViewController,
+        presenter: UIViewController,
+        barButtonItem: UIBarButtonItem? = nil,
+        sourceView: UIView? = nil
+    ) {
+        guard let popover = controller.popoverPresentationController else { return }
+        if let barButtonItem {
+            popover.barButtonItem = barButtonItem
+        } else if let sourceView {
+            popover.sourceView = sourceView
+            popover.sourceRect = sourceView.bounds
+        } else {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(
+                x: presenter.view.bounds.midX,
+                y: presenter.view.bounds.midY,
+                width: 1,
+                height: 1
+            )
+        }
+    }
+}
+
 @MainActor
 final class HistoryViewController: UIViewController {
     private enum Segment: Int {
@@ -10,7 +179,10 @@ final class HistoryViewController: UIViewController {
 
     private let store: CaptureStore
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
-    private let segmentedControl = UISegmentedControl(items: ["Sessions (0)", "Favorites (0)"])
+    private let segmentedControl = UISegmentedControl(items: [
+        String(format: NSLocalizedString("Sessions (%d)", comment: ""), 0),
+        String(format: NSLocalizedString("Favorites (%d)", comment: ""), 0),
+    ])
     private var moreBarItem: UIBarButtonItem?
     private lazy var toast = ToastPresenter(hostView: view)
     private var cancellables: Set<AnyCancellable> = []
@@ -30,7 +202,7 @@ final class HistoryViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "History"
+        title = NSLocalizedString("History", comment: "")
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = .systemGroupedBackground
 
@@ -73,8 +245,8 @@ final class HistoryViewController: UIViewController {
     }
 
     private func refreshUI() {
-        segmentedControl.setTitle("Sessions (\(store.sessions.count))", forSegmentAt: 0)
-        segmentedControl.setTitle("Favorites (\(store.favorites.count))", forSegmentAt: 1)
+        segmentedControl.setTitle(String(format: NSLocalizedString("Sessions (%d)", comment: ""), store.sessions.count), forSegmentAt: 0)
+        segmentedControl.setTitle(String(format: NSLocalizedString("Favorites (%d)", comment: ""), store.favorites.count), forSegmentAt: 1)
         moreBarItem?.menu = makeMoreMenu()
         tableView.reloadData()
     }
@@ -85,7 +257,7 @@ final class HistoryViewController: UIViewController {
     }
 
     private func makeMoreMenu() -> UIMenu {
-        let logsAction = UIAction(title: "Proxy Logs") { [weak self] _ in
+        let logsAction = UIAction(title: NSLocalizedString("Proxy Logs", comment: "")) { [weak self] _ in
             guard let self else { return }
             let logsVC = ProxyLogViewController(store: self.store)
             let nav = UINavigationController(rootViewController: logsVC)
@@ -95,44 +267,68 @@ final class HistoryViewController: UIViewController {
         let clearAction: UIAction
         if selectedSegment == .sessions {
             clearAction = UIAction(
-                title: "Clear All Sessions",
+                title: NSLocalizedString("Clear All Sessions", comment: ""),
                 attributes: store.sessions.isEmpty ? [.destructive, .disabled] : [.destructive]
             ) { [weak self] _ in
                 self?.confirmClearSessions()
             }
         } else {
             clearAction = UIAction(
-                title: "Clear All Favorites",
+                title: NSLocalizedString("Clear All Favorites", comment: ""),
                 attributes: store.favorites.isEmpty ? [.destructive, .disabled] : [.destructive]
             ) { [weak self] _ in
                 self?.confirmClearFavorites()
             }
         }
 
+        let exportSessionsMenu = HistoryExportPresenter.menu(
+            title: NSLocalizedString("Export All Sessions", comment: ""),
+            isEnabled: !store.sessions.isEmpty,
+            emptyMessage: NSLocalizedString("No sessions to export.", comment: ""),
+            scopeLabel: NSLocalizedString("All Sessions", comment: ""),
+            presenter: self,
+            barButtonItem: moreBarItem
+        ) { [weak self] in
+            guard let self else { return nil }
+            return .sessions(self.store.sessions, scope: "allSessions")
+        }
+        let exportFavoritesMenu = HistoryExportPresenter.menu(
+            title: NSLocalizedString("Export Favorites", comment: ""),
+            isEnabled: !store.favorites.isEmpty,
+            emptyMessage: NSLocalizedString("No favorites to export.", comment: ""),
+            scopeLabel: NSLocalizedString("Favorites", comment: ""),
+            presenter: self,
+            barButtonItem: moreBarItem
+        ) { [weak self] in
+            guard let self else { return nil }
+            return .favorites(self.store.favorites, scope: "favorites")
+        }
+
         return UIMenu(children: [
+            UIMenu(options: .displayInline, children: [exportSessionsMenu, exportFavoritesMenu]),
             UIMenu(options: .displayInline, children: [logsAction]),
             clearAction,
         ])
     }
 
     private func confirmClearSessions() {
-        let alert = UIAlertController(title: "Clear all capture sessions?", message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "Clear \(store.sessions.count) Sessions", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: NSLocalizedString("Clear all capture sessions?", comment: ""), message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: String(format: NSLocalizedString("Clear %d Sessions", comment: ""), store.sessions.count), style: .destructive) { [weak self] _ in
             Task { @MainActor in
                 await self?.store.clearAllSessions()
             }
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
         alert.popoverPresentationController?.barButtonItem = moreBarItem
         present(alert, animated: true)
     }
 
     private func confirmClearFavorites() {
-        let alert = UIAlertController(title: "Clear all favorite requests?", message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "Clear \(store.favorites.count) Favorites", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: NSLocalizedString("Clear all favorite requests?", comment: ""), message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: String(format: NSLocalizedString("Clear %d Favorites", comment: ""), store.favorites.count), style: .destructive) { [weak self] _ in
             self?.store.clearAllFavorites()
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
         alert.popoverPresentationController?.barButtonItem = moreBarItem
         present(alert, animated: true)
     }
@@ -157,9 +353,9 @@ extension HistoryViewController: UITableViewDataSource, UITableViewDelegate {
         guard section == 1 else { return nil }
         switch selectedSegment {
         case .sessions:
-            return store.sessions.isEmpty ? nil : "Swipe left on a session to delete it."
+            return store.sessions.isEmpty ? nil : NSLocalizedString("Swipe left on a session to delete it.", comment: "")
         case .favorites:
-            return store.favorites.isEmpty ? nil : "Swipe left on a request to remove it from Favorites."
+            return store.favorites.isEmpty ? nil : NSLocalizedString("Swipe left on a request to remove it from Favorites.", comment: "")
         }
     }
 
@@ -183,8 +379,8 @@ extension HistoryViewController: UITableViewDataSource, UITableViewDelegate {
             if store.sessions.isEmpty {
                 let cell = tableView.dequeueReusableCell(withIdentifier: EmptyStateCell.reuseIdentifier, for: indexPath) as! EmptyStateCell
                 cell.configure(
-                    title: "No Sessions Yet",
-                    message: "Each capture session is automatically saved with its exact date and time.",
+                    title: NSLocalizedString("No Sessions Yet", comment: ""),
+                    message: NSLocalizedString("Each capture session is automatically saved with its exact date and time.", comment: ""),
                     showReset: false
                 )
                 return cell
@@ -198,8 +394,8 @@ extension HistoryViewController: UITableViewDataSource, UITableViewDelegate {
             if store.favorites.isEmpty {
                 let cell = tableView.dequeueReusableCell(withIdentifier: EmptyStateCell.reuseIdentifier, for: indexPath) as! EmptyStateCell
                 cell.configure(
-                    title: "No Favorites Yet",
-                    message: "Star any request from the list or detail screen to save it here.",
+                    title: NSLocalizedString("No Favorites Yet", comment: ""),
+                    message: NSLocalizedString("Star any request from the list or detail screen to save it here.", comment: ""),
                     showReset: false
                 )
                 return cell
@@ -249,31 +445,150 @@ extension HistoryViewController: UITableViewDataSource, UITableViewDelegate {
 
     func tableView(
         _ tableView: UITableView,
+        trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
+    ) -> UISwipeActionsConfiguration? {
+        guard indexPath.section == 1 else { return nil }
+        let cell = tableView.cellForRow(at: indexPath)
+
+        switch selectedSegment {
+        case .sessions:
+            guard store.sessions.indices.contains(indexPath.row) else { return nil }
+            let session = store.sessions[indexPath.row]
+            let delete = UIContextualAction(
+                style: .destructive,
+                title: NSLocalizedString("Delete", comment: "")
+            ) { [weak self] _, _, completion in
+                self?.store.deleteSessions(at: IndexSet(integer: indexPath.row))
+                completion(true)
+            }
+            delete.image = UIImage(systemName: "trash")
+            let export = UIContextualAction(
+                style: .normal,
+                title: NSLocalizedString("Export", comment: "")
+            ) { [weak self] _, _, completion in
+                guard let self else {
+                    completion(false)
+                    return
+                }
+                HistoryExportPresenter.presentFormatChooser(
+                    title: NSLocalizedString("Export Session", comment: ""),
+                    emptyMessage: NSLocalizedString("No requests recorded in this session.", comment: ""),
+                    scopeLabel: NSLocalizedString("Session", comment: ""),
+                    presenter: self,
+                    sourceView: cell
+                ) {
+                    .sessions([session], scope: "session")
+                }
+                completion(true)
+            }
+            export.image = UIImage(systemName: "square.and.arrow.up")
+            export.backgroundColor = .systemBlue
+            return UISwipeActionsConfiguration(actions: [delete, export])
+
+        case .favorites:
+            guard store.favorites.indices.contains(indexPath.row) else { return nil }
+            let item = store.favorites[indexPath.row]
+            let remove = UIContextualAction(
+                style: .destructive,
+                title: NSLocalizedString("Remove", comment: "")
+            ) { [weak self] _, _, completion in
+                self?.store.removeFavorites(at: IndexSet(integer: indexPath.row))
+                completion(true)
+            }
+            remove.image = UIImage(systemName: "star.slash")
+            let export = UIContextualAction(
+                style: .normal,
+                title: NSLocalizedString("Export", comment: "")
+            ) { [weak self] _, _, completion in
+                guard let self else {
+                    completion(false)
+                    return
+                }
+                HistoryExportPresenter.presentFormatChooser(
+                    title: NSLocalizedString("Export Favorite", comment: ""),
+                    emptyMessage: NSLocalizedString("No favorites to export.", comment: ""),
+                    scopeLabel: NSLocalizedString("Favorite", comment: ""),
+                    presenter: self,
+                    sourceView: cell
+                ) {
+                    .favorites([item], scope: "favorite")
+                }
+                completion(true)
+            }
+            export.image = UIImage(systemName: "square.and.arrow.up")
+            export.backgroundColor = .systemBlue
+            return UISwipeActionsConfiguration(actions: [remove, export])
+        }
+    }
+
+    func tableView(
+        _ tableView: UITableView,
         contextMenuConfigurationForRowAt indexPath: IndexPath,
         point: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard indexPath.section == 1,
-              selectedSegment == .favorites,
-              store.favorites.indices.contains(indexPath.row)
-        else { return nil }
+        guard indexPath.section == 1 else { return nil }
+        let cell = tableView.cellForRow(at: indexPath)
 
-        let item = store.favorites[indexPath.row]
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            guard let self else { return nil }
-            let remove = UIAction(title: "Remove from Favorites", attributes: .destructive) { _ in
-                self.store.removeFavorite(item)
+        switch selectedSegment {
+        case .sessions:
+            guard store.sessions.indices.contains(indexPath.row) else { return nil }
+            let session = store.sessions[indexPath.row]
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                guard let self else { return nil }
+                let exportMenu = HistoryExportPresenter.menu(
+                    title: NSLocalizedString("Export Session", comment: ""),
+                    emptyMessage: NSLocalizedString("No requests recorded in this session.", comment: ""),
+                    scopeLabel: NSLocalizedString("Session", comment: ""),
+                    presenter: self,
+                    sourceView: cell
+                ) {
+                    .sessions([session], scope: "session")
+                }
+                let delete = UIAction(
+                    title: NSLocalizedString("Delete Session", comment: ""),
+                    image: UIImage(systemName: "trash"),
+                    attributes: .destructive
+                ) { _ in
+                    Task { @MainActor in
+                        await self.store.deleteSession(session)
+                    }
+                }
+                return UIMenu(children: [
+                    exportMenu,
+                    UIMenu(options: .displayInline, children: [delete]),
+                ])
             }
-            let copyURL = UIAction(title: "Copy URL") { _ in
-                self.toast.copy(item.capture.fullURL, label: "Copied URL")
+
+        case .favorites:
+            guard store.favorites.indices.contains(indexPath.row) else { return nil }
+            let item = store.favorites[indexPath.row]
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                guard let self else { return nil }
+                let exportMenu = HistoryExportPresenter.menu(
+                    title: NSLocalizedString("Export Favorite", comment: ""),
+                    emptyMessage: NSLocalizedString("No favorites to export.", comment: ""),
+                    scopeLabel: NSLocalizedString("Favorite", comment: ""),
+                    presenter: self,
+                    sourceView: cell
+                ) {
+                    .favorites([item], scope: "favorite")
+                }
+                let remove = UIAction(title: NSLocalizedString("Remove from Favorites", comment: ""), attributes: .destructive) { _ in
+                    self.store.removeFavorite(item)
+                }
+                let copyURL = UIAction(title: NSLocalizedString("Copy URL", comment: "")) { _ in
+                    self.toast.copy(item.capture.fullURL, label: NSLocalizedString("Copied URL", comment: ""))
+                }
+                let copyCURL = UIAction(title: NSLocalizedString("Copy as cURL", comment: "")) { _ in
+                    self.toast.copy(item.capture.cURLCommand, label: NSLocalizedString("Copied cURL", comment: ""))
+                }
+                return UIMenu(children: [
+                    exportMenu,
+                    UIMenu(options: .displayInline, children: [remove]),
+                    copyURL,
+                    copyCURL,
+                ])
             }
-            let copyCURL = UIAction(title: "Copy as cURL") { _ in
-                self.toast.copy(item.capture.cURLCommand, label: "Copied cURL")
-            }
-            return UIMenu(children: [
-                UIMenu(options: .displayInline, children: [remove]),
-                copyURL,
-                copyCURL,
-            ])
         }
     }
 }
@@ -316,7 +631,7 @@ final class SessionDetailViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = session?.formattedCompactDateTime ?? "Session"
+        title = session?.formattedCompactDateTime ?? NSLocalizedString("Session", comment: "")
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = .systemGroupedBackground
 
@@ -327,12 +642,31 @@ final class SessionDetailViewController: UIViewController {
             action: #selector(confirmDeleteSession)
         )
         deleteItem.tintColor = .systemRed
-        deleteItem.accessibilityLabel = "Delete session"
-        navigationItem.rightBarButtonItem = deleteItem
+        deleteItem.accessibilityLabel = NSLocalizedString("Delete session", comment: "")
+
+        let exportItem = UIBarButtonItem(
+            image: UIImage(systemName: "square.and.arrow.up"),
+            style: .plain,
+            target: nil,
+            action: nil
+        )
+        exportItem.accessibilityLabel = NSLocalizedString("Export Session", comment: "")
+        exportItem.menu = HistoryExportPresenter.menu(
+            title: NSLocalizedString("Export Session", comment: ""),
+            imageName: nil,
+            emptyMessage: NSLocalizedString("No requests recorded in this session.", comment: ""),
+            scopeLabel: NSLocalizedString("Session", comment: ""),
+            presenter: self,
+            barButtonItem: exportItem
+        ) { [weak self] in
+            guard let self, let session = self.session else { return nil }
+            return .sessions([session], scope: "session")
+        }
+        navigationItem.rightBarButtonItems = [deleteItem, exportItem]
 
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
-        searchController.searchBar.placeholder = "Filter session requests"
+        searchController.searchBar.placeholder = NSLocalizedString("Filter session requests", comment: "")
         navigationItem.searchController = searchController
         definesPresentationContext = true
 
@@ -363,14 +697,14 @@ final class SessionDetailViewController: UIViewController {
 
     @objc private func confirmDeleteSession(_ sender: UIBarButtonItem) {
         guard let session else { return }
-        let alert = UIAlertController(title: "Delete this capture session?", message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "Delete Session", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: NSLocalizedString("Delete this capture session?", comment: ""), message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Delete Session", comment: ""), style: .destructive) { [weak self] _ in
             Task { @MainActor in
                 await self?.store.deleteSession(session)
                 self?.navigationController?.popViewController(animated: true)
             }
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
         alert.popoverPresentationController?.barButtonItem = sender
         present(alert, animated: true)
     }
@@ -410,7 +744,7 @@ extension SessionDetailViewController: UITableViewDataSource, UITableViewDelegat
         guard section == 1, let session else { return nil }
         let container = UIView()
         let left = UILabel()
-        left.text = "TRAFFIC"
+        left.text = NSLocalizedString("TRAFFIC", comment: "")
         left.font = .preferredFont(forTextStyle: .footnote)
         left.textColor = .secondaryLabel
         left.translatesAutoresizingMaskIntoConstraints = false
@@ -453,8 +787,8 @@ extension SessionDetailViewController: UITableViewDataSource, UITableViewDelegat
             let cell = tableView.dequeueReusableCell(withIdentifier: EmptyStateCell.reuseIdentifier, for: indexPath) as! EmptyStateCell
             let isEmptySession = session?.captures.isEmpty ?? true
             cell.configure(
-                title: isEmptySession ? "No Requests" : "No Matching Requests",
-                message: isEmptySession ? "No requests recorded in this session." : "Try a different search query or filter.",
+                title: isEmptySession ? NSLocalizedString("No Requests", comment: "") : NSLocalizedString("No Matching Requests", comment: ""),
+                message: isEmptySession ? NSLocalizedString("No requests recorded in this session.", comment: "") : NSLocalizedString("Try a different search query or filter.", comment: ""),
                 showReset: !isEmptySession
             )
             cell.onResetFilters = { [weak self] in
@@ -486,13 +820,13 @@ extension SessionDetailViewController: UITableViewDataSource, UITableViewDelegat
         guard indexPath.section == 1, filteredCaptures.indices.contains(indexPath.row) else { return nil }
         let capture = filteredCaptures[indexPath.row]
         let isFav = store.isFavorite(capture)
-        let action = UIContextualAction(style: .normal, title: isFav ? "Unfavorite" : "Favorite") { [weak self] _, _, completion in
+        let action = UIContextualAction(style: .normal, title: isFav ? NSLocalizedString("Unfavorite", comment: "") : NSLocalizedString("Favorite", comment: "")) { [weak self] _, _, completion in
             guard let self else {
                 completion(false)
                 return
             }
             let added = self.store.toggleFavorite(capture)
-            self.toast.show(added ? "Added to Favorites" : "Removed from Favorites")
+            self.toast.show(added ? NSLocalizedString("Added to Favorites", comment: "") : NSLocalizedString("Removed from Favorites", comment: ""))
             completion(true)
         }
         action.image = UIImage(systemName: isFav ? "star.slash" : "star.fill")
@@ -510,15 +844,15 @@ extension SessionDetailViewController: UITableViewDataSource, UITableViewDelegat
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
             let isFav = self.store.isFavorite(capture)
-            let favAction = UIAction(title: isFav ? "Remove from Favorites" : "Add to Favorites") { _ in
+            let favAction = UIAction(title: isFav ? NSLocalizedString("Remove from Favorites", comment: "") : NSLocalizedString("Add to Favorites", comment: "")) { _ in
                 let added = self.store.toggleFavorite(capture)
-                self.toast.show(added ? "Added to Favorites" : "Removed from Favorites")
+                self.toast.show(added ? NSLocalizedString("Added to Favorites", comment: "") : NSLocalizedString("Removed from Favorites", comment: ""))
             }
-            let copyURL = UIAction(title: "Copy URL") { _ in
-                self.toast.copy(capture.fullURL, label: "Copied URL")
+            let copyURL = UIAction(title: NSLocalizedString("Copy URL", comment: "")) { _ in
+                self.toast.copy(capture.fullURL, label: NSLocalizedString("Copied URL", comment: ""))
             }
-            let copyCURL = UIAction(title: "Copy as cURL") { _ in
-                self.toast.copy(capture.cURLCommand, label: "Copied cURL")
+            let copyCURL = UIAction(title: NSLocalizedString("Copy as cURL", comment: "")) { _ in
+                self.toast.copy(capture.cURLCommand, label: NSLocalizedString("Copied cURL", comment: ""))
             }
             return UIMenu(children: [
                 UIMenu(options: .displayInline, children: [favAction]),
@@ -623,9 +957,11 @@ private final class SessionTableViewCell: UITableViewCell {
             string: " · ",
             attributes: [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: UIColor.quaternaryLabel]
         )
-        let reqWord = session.requestCount == 1 ? "request" : "requests"
+        let requestsText = session.requestCount == 1
+            ? String(format: NSLocalizedString("%d request", comment: ""), session.requestCount)
+            : String(format: NSLocalizedString("%d requests", comment: ""), session.requestCount)
         let meta = NSMutableAttributedString(
-            string: "\(session.requestCount) \(reqWord)",
+            string: requestsText,
             attributes: [.font: monoFont, .foregroundColor: UIColor.secondaryLabel]
         )
         meta.append(dot)
@@ -636,7 +972,7 @@ private final class SessionTableViewCell: UITableViewCell {
         if session.errorCount > 0 {
             meta.append(dot)
             meta.append(NSAttributedString(
-                string: "\(session.errorCount) err",
+                string: String(format: NSLocalizedString("%d err", comment: ""), session.errorCount),
                 attributes: [.font: monoFont, .foregroundColor: UIColor.systemRed]
             ))
         }

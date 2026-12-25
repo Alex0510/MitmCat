@@ -25,6 +25,8 @@
 		E77167B5504E599F2177463C /* ProxyLogViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206F51BB3B25A425CF84E36F /* ProxyLogViewController.swift */; };
 		F49C870F92E0F429ABAEAC90 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA5B734C35B9027875DAB93 /* SceneDelegate.swift */; };
 		FD8D21EE956F43A098260F15 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 57B432AEB907688D70F2350D /* NetworkExtension.framework */; };
+		6A82FEAF624F80B93933D507 /* CaptureExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFFCE198B5A62ABE1E59D453 /* CaptureExporter.swift */; };
+		FCCE3B5CB2394E4CE99D18E8 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 69FED7182A256A9201003CF4 /* Localizable.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,6 +76,9 @@
 		C739A201C6C1D723A8EB7AA9 /* CaptureStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureStore.swift; sourceTree = "<group>"; };
 		F11FDC4A55BEC36DF0FCC2A8 /* MitmCatGo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MitmCatGo.h; sourceTree = "<group>"; };
 		FDBC571B5107CB9B32D1D791 /* FilterChipsCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterChipsCell.swift; sourceTree = "<group>"; };
+		FFFCE198B5A62ABE1E59D453 /* CaptureExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureExporter.swift; sourceTree = "<group>"; };
+		8FE32F40EB736A5D64658840 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		8F11ED1E2541860E8D9C2A04 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -124,6 +129,8 @@
 				8AE4DEFD32AF3D5AEC5552C3 /* CaptureDetailViewController.swift */,
 				1B2B137766DA2D2AA0B19EFB /* CaptureHistory.swift */,
 				C739A201C6C1D723A8EB7AA9 /* CaptureStore.swift */,
+				FFFCE198B5A62ABE1E59D453 /* CaptureExporter.swift */,
+				69FED7182A256A9201003CF4 /* Localizable.strings */,
 				AEAD055F9BF3AD1281FC6AFB /* CaptureTableViewCell.swift */,
 				FDBC571B5107CB9B32D1D791 /* FilterChipsCell.swift */,
 				291011180891E624DDB4F91F /* HistoryViewController.swift */,
@@ -224,6 +231,7 @@
 			knownRegions = (
 				Base,
 				en,
+				"zh-Hans",
 			);
 			mainGroup = 1F19BF7679706CE79895C1BF;
 			minimizedProjectReferenceProxies = 1;
@@ -244,6 +252,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				37C54BD1334D69A2FF1AA3FD /* Assets.xcassets in Resources */,
+				FCCE3B5CB2394E4CE99D18E8 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -289,6 +298,7 @@
 				D533E40CDE41FD23F6265A5F /* CaptureDetailViewController.swift in Sources */,
 				66ED2F7F6176DC661D9A2585 /* CaptureHistory.swift in Sources */,
 				6B7B651300E8316308D32226 /* CaptureStore.swift in Sources */,
+				6A82FEAF624F80B93933D507 /* CaptureExporter.swift in Sources */,
 				8F9597A3C3EDE39D6F5DB228 /* CaptureTableViewCell.swift in Sources */,
 				4FDB7F05F8E03E4B6F8C9150 /* FilterChipsCell.swift in Sources */,
 				D2444649162175EACE44C636 /* HistoryViewController.swift in Sources */,
@@ -309,6 +319,18 @@
 			targetProxy = 2C479CC2E2AA5D73EEC81ADD /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		69FED7182A256A9201003CF4 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				8FE32F40EB736A5D64658840 /* en */,
+				8F11ED1E2541860E8D9C2A04 /* zh-Hans */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		2A1CB24160C7F1DDD66C6E8A /* Release */ = {
@@ -442,14 +464,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Entitlements/MitmCat.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MitmCat/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = sb.moe.mitmcat;
 				PRODUCT_NAME = MitmCat;
 				SDKROOT = iphoneos;
@@ -463,14 +485,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Entitlements/MitmCat.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MitmCat/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = sb.moe.mitmcat;
 				PRODUCT_NAME = MitmCat;
 				SDKROOT = iphoneos;
@@ -482,7 +504,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Entitlements/PacketTunnel.entitlements;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PacketTunnel/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -494,7 +516,7 @@
 					"$(inherited)",
 					"$(BUILT_PRODUCTS_DIR)",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lmitmcat_go",
@@ -511,7 +533,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Entitlements/PacketTunnel.entitlements;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = PacketTunnel/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -523,7 +545,7 @@
 					"$(inherited)",
 					"$(BUILT_PRODUCTS_DIR)",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lmitmcat_go",

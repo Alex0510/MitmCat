@@ -129,13 +129,13 @@ final class TunnelManager: ObservableObject {
 
     var statusText: String {
         switch status {
-        case .connected: return "Capture Active"
-        case .connecting: return "Connecting…"
-        case .disconnecting: return "Disconnecting…"
-        case .reasserting: return "Reconnecting…"
-        case .disconnected: return "Disconnected"
-        case .invalid: return "Ready to Capture"
-        @unknown default: return "Unknown"
+        case .connected: return NSLocalizedString("Capture Active", comment: "")
+        case .connecting: return NSLocalizedString("Connecting…", comment: "")
+        case .disconnecting: return NSLocalizedString("Disconnecting…", comment: "")
+        case .reasserting: return NSLocalizedString("Reconnecting…", comment: "")
+        case .disconnected: return NSLocalizedString("Disconnected", comment: "")
+        case .invalid: return NSLocalizedString("Ready to Capture", comment: "")
+        @unknown default: return NSLocalizedString("Unknown", comment: "")
         }
     }
 

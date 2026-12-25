@@ -23,11 +23,11 @@ final class ProxyLogViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Logs"
+        title = NSLocalizedString("Logs", comment: "")
         view.backgroundColor = .systemGroupedBackground
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: "Done",
+            title: NSLocalizedString("Done", comment: ""),
             style: .done,
             target: self,
             action: #selector(dismissSelf)
@@ -99,14 +99,14 @@ final class ProxyLogViewController: UIViewController {
 
         var items: [UIBarButtonItem] = []
         if !trimmed.isEmpty {
-            let clearItem = UIBarButtonItem(title: "Clear", style: .plain, target: self, action: #selector(clearLogs))
+            let clearItem = UIBarButtonItem(title: NSLocalizedString("Clear", comment: ""), style: .plain, target: self, action: #selector(clearLogs))
             clearItem.tintColor = .systemRed
-            let copyItem = UIBarButtonItem(title: "Copy", style: .plain, target: self, action: #selector(copyLogs))
+            let copyItem = UIBarButtonItem(title: NSLocalizedString("Copy", comment: ""), style: .plain, target: self, action: #selector(copyLogs))
             items.append(clearItem)
             items.append(copyItem)
         }
         if store.isEffectivelyConnected {
-            let refreshItem = UIBarButtonItem(title: "Refresh", style: .plain, target: self, action: #selector(refreshLogs))
+            let refreshItem = UIBarButtonItem(title: NSLocalizedString("Refresh", comment: ""), style: .plain, target: self, action: #selector(refreshLogs))
             items.append(refreshItem)
         }
         navigationItem.rightBarButtonItems = items
@@ -119,8 +119,8 @@ final class ProxyLogViewController: UIViewController {
             spinner.stopAnimating()
             textView.isHidden = true
             emptyStack.isHidden = false
-            emptyTitleLabel.text = "No Logs Yet"
-            emptyMessageLabel.text = "Tunnel diagnostics and proxy logs will appear here."
+            emptyTitleLabel.text = NSLocalizedString("No Logs Yet", comment: "")
+            emptyMessageLabel.text = NSLocalizedString("Tunnel diagnostics and proxy logs will appear here.", comment: "")
         } else {
             spinner.stopAnimating()
             textView.isHidden = false
@@ -150,7 +150,7 @@ final class ProxyLogViewController: UIViewController {
     }
 
     @objc private func copyLogs() {
-        toast.copy(store.combinedLogText, label: "Copied Logs")
+        toast.copy(store.combinedLogText, label: NSLocalizedString("Copied Logs", comment: ""))
     }
 
     @objc private func clearLogs() {

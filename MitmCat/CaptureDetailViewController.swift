@@ -8,7 +8,7 @@ final class CaptureDetailViewController: UIViewController {
 
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
-    private let segmentedControl = UISegmentedControl(items: ["Overview", "Request", "Response"])
+    private let segmentedControl = UISegmentedControl(items: [NSLocalizedString("Overview", comment: ""), NSLocalizedString("Request", comment: ""), NSLocalizedString("Response", comment: "")])
 
     private let overviewContainer = UIStackView()
     private let requestContainer = UIStackView()
@@ -81,43 +81,43 @@ final class CaptureDetailViewController: UIViewController {
         let isFav = store.isFavorite(capture)
         favoriteBarItem?.image = UIImage(systemName: isFav ? "star.fill" : "star")
         favoriteBarItem?.tintColor = isFav ? .systemOrange : nil
-        favoriteBarItem?.accessibilityLabel = isFav ? "Remove from Favorites" : "Add to Favorites"
+        favoriteBarItem?.accessibilityLabel = isFav ? NSLocalizedString("Remove from Favorites", comment: "") : NSLocalizedString("Add to Favorites", comment: "")
         moreBarItem?.menu = makeMoreMenu()
-        favoriteActionRowButton?.setTitle(isFav ? "Remove from Favorites" : "Add to Favorites", for: .normal)
+        favoriteActionRowButton?.setTitle(isFav ? NSLocalizedString("Remove from Favorites", comment: "") : NSLocalizedString("Add to Favorites", comment: ""), for: .normal)
     }
 
     private func makeMoreMenu() -> UIMenu {
         let isFav = store.isFavorite(capture)
-        let favAction = UIAction(title: isFav ? "Remove from Favorites" : "Add to Favorites") { [weak self] _ in
+        let favAction = UIAction(title: isFav ? NSLocalizedString("Remove from Favorites", comment: "") : NSLocalizedString("Add to Favorites", comment: "")) { [weak self] _ in
             self?.toggleFavorite()
         }
 
         var copyActions: [UIAction] = [
-            UIAction(title: "Copy URL") { [weak self] _ in
+            UIAction(title: NSLocalizedString("Copy URL", comment: "")) { [weak self] _ in
                 guard let self else { return }
-                self.toast.copy(self.capture.fullURL, label: "Copied URL")
+                self.toast.copy(self.capture.fullURL, label: NSLocalizedString("Copied URL", comment: ""))
             },
-            UIAction(title: "Copy as cURL") { [weak self] _ in
+            UIAction(title: NSLocalizedString("Copy as cURL", comment: "")) { [weak self] _ in
                 guard let self else { return }
-                self.toast.copy(self.capture.cURLCommand, label: "Copied cURL")
+                self.toast.copy(self.capture.cURLCommand, label: NSLocalizedString("Copied cURL", comment: ""))
             },
         ]
         if !capture.respPreview.isEmpty {
-            copyActions.append(UIAction(title: "Copy Response Body") { [weak self] _ in
+            copyActions.append(UIAction(title: NSLocalizedString("Copy Response Body", comment: "")) { [weak self] _ in
                 guard let self else { return }
-                self.toast.copy(self.capture.respPreview, label: "Copied Response Body")
+                self.toast.copy(self.capture.respPreview, label: NSLocalizedString("Copied Response Body", comment: ""))
             })
         }
         if !capture.reqPreview.isEmpty {
-            copyActions.append(UIAction(title: "Copy Request Body") { [weak self] _ in
+            copyActions.append(UIAction(title: NSLocalizedString("Copy Request Body", comment: "")) { [weak self] _ in
                 guard let self else { return }
-                self.toast.copy(self.capture.reqPreview, label: "Copied Request Body")
+                self.toast.copy(self.capture.reqPreview, label: NSLocalizedString("Copied Request Body", comment: ""))
             })
         }
 
-        let reportAction = UIAction(title: "Copy Full Report") { [weak self] _ in
+        let reportAction = UIAction(title: NSLocalizedString("Copy Full Report", comment: "")) { [weak self] _ in
             guard let self else { return }
-            self.toast.copy(self.capture.detailText, label: "Copied Full Report")
+            self.toast.copy(self.capture.detailText, label: NSLocalizedString("Copied Full Report", comment: ""))
         }
 
         return UIMenu(children: [
@@ -130,7 +130,7 @@ final class CaptureDetailViewController: UIViewController {
     @objc private func toggleFavorite() {
         let added = store.toggleFavorite(capture)
         refreshFavoriteUI()
-        toast.show(added ? "Added to Favorites" : "Removed from Favorites")
+        toast.show(added ? NSLocalizedString("Added to Favorites", comment: "") : NSLocalizedString("Removed from Favorites", comment: ""))
     }
 
     @objc private func shareCapture(_ sender: UIBarButtonItem) {
@@ -237,14 +237,14 @@ final class CaptureDetailViewController: UIViewController {
         urlButton.titleLabel?.lineBreakMode = .byCharWrapping
         urlButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            self.toast.copy(self.capture.fullURL, label: "Copied URL")
+            self.toast.copy(self.capture.fullURL, label: NSLocalizedString("Copied URL", comment: ""))
         }, for: .touchUpInside)
         stack.addArrangedSubview(urlButton)
 
         let metricsRow = UIStackView(arrangedSubviews: [
-            makeMetricCell(label: "Duration", value: capture.formattedDuration),
-            makeMetricCell(label: "Request", value: capture.formattedReqSize),
-            makeMetricCell(label: "Response", value: capture.formattedRespSize),
+            makeMetricCell(label: NSLocalizedString("Duration", comment: ""), value: capture.formattedDuration),
+            makeMetricCell(label: NSLocalizedString("Request", comment: ""), value: capture.formattedReqSize),
+            makeMetricCell(label: NSLocalizedString("Response", comment: ""), value: capture.formattedRespSize),
         ])
         metricsRow.axis = .horizontal
         metricsRow.distribution = .fillEqually
@@ -316,15 +316,15 @@ final class CaptureDetailViewController: UIViewController {
 
     private func buildOverviewSection() {
         var rows: [(String, String)] = [
-            ("Method", capture.method),
-            ("Status", capture.statusLabel),
-            ("Scheme", capture.scheme.uppercased()),
-            ("Host", capture.host),
-            ("Path", capture.path.isEmpty ? "/" : capture.path),
-            ("Timestamp", capture.detailedTime),
-            ("Duration", capture.formattedDuration),
-            ("Request Size", "\(capture.formattedReqSize) (\(capture.reqSize) B)"),
-            ("Response Size", "\(capture.formattedRespSize) (\(capture.respSize) B)"),
+            (NSLocalizedString("Method", comment: ""), capture.method),
+            (NSLocalizedString("Status", comment: ""), capture.statusLabel),
+            (NSLocalizedString("Scheme", comment: ""), capture.scheme.uppercased()),
+            (NSLocalizedString("Host", comment: ""), capture.host),
+            (NSLocalizedString("Path", comment: ""), capture.path.isEmpty ? "/" : capture.path),
+            (NSLocalizedString("Timestamp", comment: ""), capture.detailedTime),
+            (NSLocalizedString("Duration", comment: ""), capture.formattedDuration),
+            (NSLocalizedString("Request Size", comment: ""), "\(capture.formattedReqSize) (\(capture.reqSize) B)"),
+            (NSLocalizedString("Response Size", comment: ""), "\(capture.formattedRespSize) (\(capture.respSize) B)"),
         ]
         if let ct = capture.responseContentType {
             rows.append(("Content-Type", ct))
@@ -338,37 +338,37 @@ final class CaptureDetailViewController: UIViewController {
                 generalStack.addArrangedSubview(makeInsetDivider())
             }
         }
-        overviewContainer.addArrangedSubview(makeTitledCard(title: "GENERAL", content: generalStack))
+        overviewContainer.addArrangedSubview(makeTitledCard(title: NSLocalizedString("GENERAL", comment: ""), content: generalStack))
 
         let actionsStack = UIStackView()
         actionsStack.axis = .vertical
-        let favBtn = makeActionRow(title: store.isFavorite(capture) ? "Remove from Favorites" : "Add to Favorites") { [weak self] in
+        let favBtn = makeActionRow(title: store.isFavorite(capture) ? NSLocalizedString("Remove from Favorites", comment: "") : NSLocalizedString("Add to Favorites", comment: "")) { [weak self] in
             self?.toggleFavorite()
         }
         favoriteActionRowButton = favBtn
         actionsStack.addArrangedSubview(favBtn)
         actionsStack.addArrangedSubview(makeInsetDivider())
-        actionsStack.addArrangedSubview(makeActionRow(title: "Copy URL") { [weak self] in
+        actionsStack.addArrangedSubview(makeActionRow(title: NSLocalizedString("Copy URL", comment: "")) { [weak self] in
             guard let self else { return }
-            self.toast.copy(self.capture.fullURL, label: "Copied URL")
+            self.toast.copy(self.capture.fullURL, label: NSLocalizedString("Copied URL", comment: ""))
         })
         actionsStack.addArrangedSubview(makeInsetDivider())
-        actionsStack.addArrangedSubview(makeActionRow(title: "Copy as cURL") { [weak self] in
+        actionsStack.addArrangedSubview(makeActionRow(title: NSLocalizedString("Copy as cURL", comment: "")) { [weak self] in
             guard let self else { return }
-            self.toast.copy(self.capture.cURLCommand, label: "Copied cURL")
+            self.toast.copy(self.capture.cURLCommand, label: NSLocalizedString("Copied cURL", comment: ""))
         })
         actionsStack.addArrangedSubview(makeInsetDivider())
-        actionsStack.addArrangedSubview(makeActionRow(title: "Copy Full Report") { [weak self] in
+        actionsStack.addArrangedSubview(makeActionRow(title: NSLocalizedString("Copy Full Report", comment: "")) { [weak self] in
             guard let self else { return }
-            self.toast.copy(self.capture.detailText, label: "Copied Full Report")
+            self.toast.copy(self.capture.detailText, label: NSLocalizedString("Copied Full Report", comment: ""))
         })
-        overviewContainer.addArrangedSubview(makeTitledCard(title: "ACTIONS", content: actionsStack))
+        overviewContainer.addArrangedSubview(makeTitledCard(title: NSLocalizedString("ACTIONS", comment: ""), content: actionsStack))
     }
 
     private func makeKeyValueRow(key: String, value: String) -> UIView {
         let button = UIButton(type: .system)
         button.addAction(UIAction { [weak self] _ in
-            self?.toast.copy(value, label: "Copied \(key)")
+            self?.toast.copy(value, label: String(format: NSLocalizedString("Copied %@", comment: ""), key))
         }, for: .touchUpInside)
 
         let keyLabel = UILabel()
@@ -419,12 +419,12 @@ final class CaptureDetailViewController: UIViewController {
 
     private func buildRequestSection() {
         let headersCard = HeadersCardView(
-            title: "HEADERS",
+            title: NSLocalizedString("HEADERS", comment: ""),
             headers: capture.sortedReqHeaders,
             onCopy: { [weak self] text, label in self?.toast.copy(text, label: label) }
         )
         let bodyCard = BodyPreviewCardView(
-            title: "BODY",
+            title: NSLocalizedString("BODY", comment: ""),
             rawBody: capture.reqPreview,
             byteCount: capture.reqSize,
             onCopy: { [weak self] text, label in self?.toast.copy(text, label: label) }
@@ -435,13 +435,13 @@ final class CaptureDetailViewController: UIViewController {
 
     private func buildResponseSection() {
         let bodyCard = BodyPreviewCardView(
-            title: "BODY",
+            title: NSLocalizedString("BODY", comment: ""),
             rawBody: capture.respPreview,
             byteCount: capture.respSize,
             onCopy: { [weak self] text, label in self?.toast.copy(text, label: label) }
         )
         let headersCard = HeadersCardView(
-            title: "HEADERS",
+            title: NSLocalizedString("HEADERS", comment: ""),
             headers: capture.sortedRespHeaders,
             onCopy: { [weak self] text, label in self?.toast.copy(text, label: label) }
         )
@@ -578,12 +578,12 @@ private final class HeadersCardView: UIView {
 
         if !headers.isEmpty {
             let copyBtn = UIButton(type: .system)
-            copyBtn.setTitle("Copy", for: .normal)
+            copyBtn.setTitle(NSLocalizedString("Copy", comment: ""), for: .normal)
             copyBtn.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .medium)
             copyBtn.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
                 let all = self.headers.map { "\($0.key): \($0.value)" }.joined(separator: "\n")
-                self.onCopy(all, "Copied Headers")
+                self.onCopy(all, NSLocalizedString("Copied Headers", comment: ""))
             }, for: .touchUpInside)
             headerBar.addArrangedSubview(copyBtn)
         }
@@ -594,7 +594,7 @@ private final class HeadersCardView: UIView {
         bodyStack.axis = .vertical
         if headers.isEmpty {
             let empty = UILabel()
-            empty.text = "No headers captured"
+            empty.text = NSLocalizedString("No headers captured", comment: "")
             empty.font = .preferredFont(forTextStyle: .subheadline)
             empty.textColor = .tertiaryLabel
             empty.textAlignment = .center
@@ -648,7 +648,7 @@ private final class HeadersCardView: UIView {
     private func makeHeaderRow(key: String, value: String) -> UIView {
         let button = UIButton(type: .system)
         button.addAction(UIAction { [weak self] _ in
-            self?.onCopy("\(key): \(value)", "Copied \(key)")
+            self?.onCopy("\(key): \(value)", String(format: NSLocalizedString("Copied %@", comment: ""), key))
         }, for: .touchUpInside)
 
         let kLabel = UILabel()
@@ -772,11 +772,11 @@ private final class BodyPreviewCardView: UIView {
             headerBar.addArrangedSubview(wrapBtn)
 
             let copyBtn = UIButton(type: .system)
-            copyBtn.setTitle("Copy", for: .normal)
+            copyBtn.setTitle(NSLocalizedString("Copy", comment: ""), for: .normal)
             copyBtn.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .medium)
             copyBtn.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
-                self.onCopy(self.displayedText, "Copied Body")
+                self.onCopy(self.displayedText, NSLocalizedString("Copied Body", comment: ""))
             }, for: .touchUpInside)
             headerBar.addArrangedSubview(copyBtn)
         }
@@ -791,7 +791,7 @@ private final class BodyPreviewCardView: UIView {
 
         if rawBody.isEmpty {
             let empty = UILabel()
-            empty.text = byteCount > 0 ? "Body not captured" : "Empty body"
+            empty.text = byteCount > 0 ? NSLocalizedString("Body not captured", comment: "") : NSLocalizedString("Empty body", comment: "")
             empty.font = .preferredFont(forTextStyle: .subheadline)
             empty.textColor = .tertiaryLabel
             empty.textAlignment = .center
@@ -811,7 +811,7 @@ private final class BodyPreviewCardView: UIView {
 
             if Capture.isBinaryPreview(rawBody) {
                 let binLabel = UILabel()
-                binLabel.text = "Binary payload (Base64 preview)"
+                binLabel.text = NSLocalizedString("Binary payload (Base64 preview)", comment: "")
                 binLabel.font = .preferredFont(forTextStyle: .caption1)
                 binLabel.textColor = .secondaryLabel
                 contentStack.addArrangedSubview(binLabel)
@@ -875,8 +875,8 @@ private final class BodyPreviewCardView: UIView {
     }
 
     private func refreshCodeDisplay() {
-        prettyButton?.setTitle(prettyMode ? "Pretty" : "Raw", for: .normal)
-        wrapButton?.setTitle(wrapLines ? "Wrap" : "No Wrap", for: .normal)
+        prettyButton?.setTitle(prettyMode ? NSLocalizedString("Pretty", comment: "") : NSLocalizedString("Raw", comment: ""), for: .normal)
+        wrapButton?.setTitle(wrapLines ? NSLocalizedString("Wrap", comment: "") : NSLocalizedString("No Wrap", comment: ""), for: .normal)
 
         let attributed: NSAttributedString
         if prettyMode, let pretty = prettyJSONText {

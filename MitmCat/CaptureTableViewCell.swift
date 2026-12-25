@@ -154,7 +154,7 @@ final class EmptyStateCell: UITableViewCell {
         messageLabel.numberOfLines = 0
 
         var buttonConfig = UIButton.Configuration.tinted()
-        buttonConfig.title = "Reset Filters"
+        buttonConfig.title = NSLocalizedString("Reset Filters", comment: "")
         buttonConfig.cornerStyle = .medium
         buttonConfig.buttonSize = .small
         resetButton.configuration = buttonConfig
