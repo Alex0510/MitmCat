@@ -35,6 +35,8 @@ MitmCat requires **iOS 16.0+** to run. For certificate-free HTTPS interception v
 
 The vulnerable path appears to date to iOS 12 / macOS 10.14 Mojave (2018), when BoringSSL/Network.framework became the default TLS stack. Apple does not state a minimum affected version; this exposure date is an estimate from public analysis.
 
+> If you want to learn more about the impact of CVE-2026-114015 and how MitmCat works, read: https://moe.is/cve-2026-114015-apple-tls-mitm-and-mitmcat
+
 ## Installation
 
 - **TrollStore (`MitmCat-trollstore.tipa`)**: Install directly with TrollStore. No signing certificate is required.
